@@ -5,10 +5,13 @@ const fs = require("node:fs");
 const path = require("node:path");
 const hre = require("hardhat");
 
-const CONTRACT = "contracts/Vestige.sol:Vestige";
+// VESTIGE_VERSION=2 verifies VestigeV2 and records it in verification-v2.json.
+const V2 = process.env.VESTIGE_VERSION === "2";
+const CONTRACT = V2 ? "contracts/VestigeV2.sol:VestigeV2" : "contracts/Vestige.sol:Vestige";
+const NAME = CONTRACT.split(":")[1];
 const FACTORY = "0x4e59b44847b379578588920cA78FbF26c0B4956C";
 const SALT = "0x" + "00".repeat(32);
-const OUT = path.join(__dirname, "..", "verification.json");
+const OUT = path.join(__dirname, "..", V2 ? "verification-v2.json" : "verification.json");
 
 async function sourcifyStatus(chainId, address) {
   const res = await fetch(`${hre.config.sourcify.apiUrl}/v2/contract/${chainId}/${address}`);
@@ -71,7 +74,7 @@ async function main() {
   const address = ethers.getCreate2Address(FACTORY, SALT, ethers.keccak256(initcode));
   const { chainId } = await ethers.provider.getNetwork();
 
-  console.log(`${network.name} (chain ${chainId}) · Vestige at ${address}`);
+  console.log(`${network.name} (chain ${chainId}) · ${NAME} at ${address}`);
   const code = await ethers.provider.getCode(address);
   if (code === "0x") throw new Error("Nothing deployed at the address on this chain yet. Deploy it from web/deploy.html first.");
   if (code.toLowerCase() !== runtime.toLowerCase())

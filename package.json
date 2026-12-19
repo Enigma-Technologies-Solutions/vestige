@@ -12,6 +12,8 @@
     "deploy:build": "node scripts/build-wallet.js && hardhat run scripts/export-deploy.js",
     "deploy:local-factory": "hardhat run scripts/local-factory.js --network localhost",
     "verify": "hardhat run scripts/verify.js",
+    "verify:v2": "VESTIGE_VERSION=2 hardhat run scripts/verify.js",
+    "deploy:build:v2": "node scripts/build-wallet.js && VESTIGE_VERSION=2 hardhat run scripts/export-deploy.js",
     "verify:key": "node scripts/check-etherscan-key.js",
     "blog:build": "node scripts/build-blog.mjs",
     "blog:check": "node scripts/build-blog.mjs --check",

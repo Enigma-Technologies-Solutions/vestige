@@ -10,18 +10,26 @@ const { join } = require("node:path");
 const { keccak256 } = require("ethers");
 
 const repo = join(__dirname, "..");
-const artifact = JSON.parse(readFileSync(join(repo, "artifacts/contracts/Vestige.sol/Vestige.json"), "utf8"));
-const deployed = JSON.parse(readFileSync(join(repo, "verification.json"), "utf8"));
-
-const built = keccak256(artifact.deployedBytecode);
-let bad = 0;
-for (const [chainId, { network, runtimeHash }] of Object.entries(deployed)) {
-  const ok = runtimeHash === built;
-  if (!ok) bad++;
-  console.log(`${ok ? "ok  " : "DIFF"} ${network} (${chainId}) ${runtimeHash}`);
+const { existsSync } = require("node:fs");
+let failed = false;
+// Each contract is checked against its own record; VestigeV2's file appears once it is deployed.
+for (const [name, record] of [["Vestige", "verification.json"], ["VestigeV2", "verification-v2.json"]]) {
+  if (!existsSync(join(repo, record))) {
+    console.log(`${name}: no ${record} yet (not deployed), skipped.`);
+    continue;
+  }
+  const artifact = JSON.parse(readFileSync(join(repo, `artifacts/contracts/${name}.sol/${name}.json`), "utf8"));
+  const deployed = JSON.parse(readFileSync(join(repo, record), "utf8"));
+  const built = keccak256(artifact.deployedBytecode);
+  let bad = 0;
+  for (const [chainId, { network, runtimeHash }] of Object.entries(deployed)) {
+    const ok = runtimeHash === built;
+    if (!ok) bad++;
+    console.log(`${ok ? "ok  " : "DIFF"} ${name} ${network} (${chainId}) ${runtimeHash}`);
+  }
+  if (bad) {
+    console.error(`\n${name}: this build's runtime hash is ${built}. It no longer matches ${bad} deployment(s).`);
+    failed = true;
+  } else console.log(`${name}: build matches every deployment (${built}).\n`);
 }
-if (bad) {
-  console.error(`\nThis build's runtime hash is ${built}. It no longer matches ${bad} deployment(s).`);
-  process.exit(1);
-}
-console.log(`\nBuild matches every deployment (${built}).`);
+if (failed) process.exit(1);

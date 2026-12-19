@@ -1,0 +1,72 @@
+{
+  "1": {
+    "network": "mainnet",
+    "address": "0xdD6a58F1c32E433952bd7358FcA1d40E64280cbB",
+    "runtimeHash": "0x02856d1be1c1cbb5ade76409b57a586384712189e6992dba0511067cf94075db",
+    "checkedAt": "2026-12-19T04:28:23.860Z",
+    "sourcify": {
+      "attempt": "submitted",
+      "status": "exact_match"
+    },
+    "etherscan": {
+      "attempt": "submitted",
+      "status": "verified"
+    }
+  },
+  "143": {
+    "network": "monad",
+    "address": "0xdD6a58F1c32E433952bd7358FcA1d40E64280cbB",
+    "runtimeHash": "0x02856d1be1c1cbb5ade76409b57a586384712189e6992dba0511067cf94075db",
+    "checkedAt": "2026-12-19T04:28:51.919Z",
+    "sourcify": {
+      "attempt": "submitted",
+      "status": "exact_match"
+    },
+    "etherscan": {
+      "attempt": "failed: The block explorer's API responded that the contract contracts/VestigeV2.sol:VestigeV2 at 0xdD6a58F1c32E433952bd7358FcA1d40E64280cbB is already verified.",
+      "status": "verified"
+    }
+  },
+  "8453": {
+    "network": "base",
+    "address": "0xdD6a58F1c32E433952bd7358FcA1d40E64280cbB",
+    "runtimeHash": "0x02856d1be1c1cbb5ade76409b57a586384712189e6992dba0511067cf94075db",
+    "checkedAt": "2026-12-19T04:28:42.797Z",
+    "sourcify": {
+      "attempt": "submitted",
+      "status": "exact_match"
+    },
+    "etherscan": {
+      "attempt": "submitted",
+      "status": "verified"
+    }
+  },
+  "10143": {
+    "network": "monadTestnet",
+    "address": "0xdD6a58F1c32E433952bd7358FcA1d40E64280cbB",
+    "runtimeHash": "0x02856d1be1c1cbb5ade76409b57a586384712189e6992dba0511067cf94075db",
+    "checkedAt": "2026-12-19T04:29:10.259Z",
+    "sourcify": {
+      "attempt": "submitted",
+      "status": "exact_match"
+    },
+    "etherscan": {
+      "attempt": "failed: The block explorer's API responded that the contract contracts/VestigeV2.sol:VestigeV2 at 0xdD6a58F1c32E433952bd7358FcA1d40E64280cbB is already verified.",
+      "status": "verified"
+    }
+  },
+  "84532": {
+    "network": "baseSepolia",
+    "address": "0xdD6a58F1c32E433952bd7358FcA1d40E64280cbB",
+    "runtimeHash": "0x02856d1be1c1cbb5ade76409b57a586384712189e6992dba0511067cf94075db",
+    "checkedAt": "2026-12-19T04:29:30.253Z",
+    "sourcify": {
+      "attempt": "submitted",
+      "status": "exact_match"
+    },
+    "etherscan": {
+      "attempt": "submitted",
+      "status": "verified"
+    }
+  }
+}

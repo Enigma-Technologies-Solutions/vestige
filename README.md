@@ -63,6 +63,33 @@ on every chain. User verification is always required (`REQUIRE_USER_VERIFICATION
   (`0x0000F90827F1C53a10cb7A02335B175320002935`). On a chain without it they fail `BlockHashUnavailable`.
   8191 blocks is about 27 h on Ethereum, 4.5 h on a 2 s L2 and 41 min on Monad.
 
+## Contract: `contracts/VestigeV2.sol` (not deployed yet)
+
+A second contract next to v1, which stays deployed and unchanged (`npm run check:bytecode` still matches every
+deployment). It adds what two programs need to prove they did something together:
+
+| | Vestige (v1) | VestigeV2 |
+|---|---|---|
+| What both parties sign | block `n`, its hash, `maxAge` | the same plus a 32-byte `payload` (e.g. a game transcript root) |
+| Cosigner | WebAuthn passkey only, user verification required | raw P-256 key (`P256`: agents, devices) or WebAuthn passkey (user verification required) |
+| Hashing | statement: sha256; cosign challenge: keccak256 | both: sha256(message), so WebCrypto signs the message bytes and a passkey uses sha256(message) as its challenge |
+| `cosign` | `cosign(Statement, PublicKey cosigner, WebAuthnAuth)` | `cosign(Statement, Signature cosigner)`, `Signature = { key, kind, signature }` |
+| Tags | `vestige.statement.v2`, `vestige.cosign.v1` | `vestige.statement.v3`, `vestige.cosign.v2` |
+
+```
+statementMessage = abi.encode(STATEMENT_TAG, chainId, vestigeV2, n, blockhash(n), maxAge, payload)
+digest           = sha256(statementMessage)             signer signs this (P256 or WebAuthn)
+cosignMessage    = abi.encode(COSIGN_TAG, digest, signerKey)
+challenge        = sha256(cosignMessage)                cosigner signs this (P256 or WebAuthn)
+```
+
+`Cosigned(cosignId, signerKey, cosignerKey, payload, blockNumber, blockHash, maxAge, age, kinds)`: `kinds` holds the
+signer kind in the low 4 bits and the cosigner kind in the high 4 bits. `cosignId` covers the digest, so the same two
+keys and block can record different payloads. A `P256` signature proves possession of a key, not a person.
+
+Gas per `cosign` on Hardhat: about 76k (P256 + P256), 88k (mixed), 100k (WebAuthn + WebAuthn) with the P-256
+precompile; about 550k to 580k with the Solidity fallback.
+
 ## Client requirements
 
 - **Low-s signatures.** WebCrypto and authenticators emit random `s`; submit `s' = n - s` when `s > n/2`.

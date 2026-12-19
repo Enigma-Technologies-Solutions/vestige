@@ -7,6 +7,9 @@ const short = h => h ? h.slice(0, 10) + '…' + h.slice(-6) : '—';
 const word = n => ethers.zeroPadValue(ethers.toBeHex(n), 32);
 
 const PARAMS = new URLSearchParams(location.search);
+// ?v=2 deploys VestigeV2 from /deploy-bundle-v2.json (npm run deploy:build:v2); default is Vestige v1.
+const BUNDLE = PARAMS.get('v') === '2' ? '/deploy-bundle-v2.json' : '/deploy-bundle.json';
+let NAME = PARAMS.get('v') === '2' ? 'VestigeV2' : 'Vestige';
 const CHAINS = [
   { id: 11155111, name: 'Sepolia', rpc: 'https://ethereum-sepolia-rpc.publicnode.com', explorer: 'https://sepolia.etherscan.io', native: 'ETH', testnet: true },
   { id: 84532, name: 'Base Sepolia', rpc: 'https://sepolia.base.org', explorer: 'https://sepolia.basescan.org', native: 'ETH', testnet: true },
@@ -88,9 +91,11 @@ function reason(e) {
 
 // ---- build bundle ----
 async function loadBuild() {
-  const res = await fetch('/deploy-bundle.json', { cache: 'no-store' });
+  const res = await fetch(BUNDLE, { cache: 'no-store' });
   check(res.ok, 'No deploy bundle. Run npm run deploy:build, then reload.');
   B = await res.json();
+  NAME = B.contract.split(':')[1] || NAME;
+  document.title = NAME + ' Deploy';
   const initHash = ethers.keccak256(B.initcode);
   const predicted = ethers.getCreate2Address(B.factory, B.salt, initHash);
   const facts = [
@@ -245,7 +250,7 @@ async function initWc(projectId) {
     showQrModal: false,
     optionalChains: remote.map(c => c.id),
     rpcMap: Object.fromEntries(remote.map(c => [c.id, c.rpc])),
-    metadata: { name: 'Vestige Deploy', description: 'Deterministic deployment of Vestige.sol', url: location.origin, icons: [location.origin + '/assets/favicon.svg'] },
+    metadata: { name: NAME + ' Deploy', description: 'Deterministic deployment of ' + NAME, url: location.origin, icons: [location.origin + '/assets/favicon.svg'] },
   });
   p.on('display_uri', showPairing);
   p.signer?.client?.core?.relayer?.on?.('relayer_error', e => { relayError = e?.message ?? String(e); record('wallet.relay.error', { error: relayError }); });
@@ -411,7 +416,7 @@ async function deploy(net) {
     check(account?.gas, `Gas estimate failed: ${account?.gasError ?? 'unknown'}`);
     check(account.balance >= (account.cost ?? 0n), `Not enough ${chain.native} on ${chain.name}: need about ${ethers.formatEther(account.cost)}`);
     if (!chain.testnet) {
-      const ok = confirm(`Deploy Vestige to ${chain.name} (chain ${chain.id})?\n\nAddress ${B.address}\nEstimated cost ≈ ${ethers.formatEther(account.cost)} ${chain.native}\n\nThis is a mainnet transaction and cannot be undone.`);
+      const ok = confirm(`Deploy ${NAME} to ${chain.name} (chain ${chain.id})?\n\nAddress ${B.address}\nEstimated cost ≈ ${ethers.formatEther(account.cost)} ${chain.native}\n\nThis is a mainnet transaction and cannot be undone.`);
       check(ok, 'Cancelled');
     }
 
@@ -467,7 +472,7 @@ async function confirmDeployment(net, hash) {
       net.state = 'deployed'; net.note = 'Code at the address equals the build';
       manifest[chain.id] = { name: chain.name, tx: hash, block: receipt?.blockNumber ?? null, deployer: wallet.account, verifiedAt: new Date().toISOString() };
       saveManifest();
-      record('deployed', { chain: chain.name, hash, text: `${chain.name}: Vestige at ${B.address}` });
+      record('deployed', { chain: chain.name, hash, text: `${chain.name}: ${NAME} at ${B.address}` });
       status(`Deployed on ${chain.name} at ${B.address}. Code verified against the build.`, 'ok', 'Deployed');
       return;
     }
@@ -597,9 +602,9 @@ async function init() {
   const twKey = store.get(BURNER, '');
   if (twKey) showTestWallet(new ethers.Wallet(twKey).address);
   await loadBuild();
-  status(`Vestige goes to ${B.address} on every chain. Checking networks…`, 'warn', 'Checking');
+  status(`${NAME} goes to ${B.address} on every chain. Checking networks…`, 'warn', 'Checking');
   await Promise.all(nets.map(probe));
-  status(`Vestige goes to ${B.address} on every chain. Connect the deployer to continue.`, '', 'Ready');
+  status(`${NAME} goes to ${B.address} on every chain. Connect the deployer to continue.`, '', 'Ready');
   // Resume a WalletConnect session kept from an earlier visit.
   const projectId = store.get(PROJECT, '');
   if (projectId && window.VestigeWallet) {
