@@ -9,6 +9,8 @@
     "node": "hardhat node",
     "deploy": "hardhat run scripts/deploy.js --network localhost",
     "serve": "node scripts/serve.js",
+    "serve:video": "node scripts/serve-video.js",
+    "verify:video": "node scripts/verify-video.mjs",
     "deploy:build": "node scripts/build-wallet.js && hardhat run scripts/export-deploy.js",
     "deploy:local-factory": "hardhat run scripts/local-factory.js --network localhost",
     "verify": "hardhat run scripts/verify.js",
@@ -22,13 +24,15 @@
   "license": "MIT",
   "type": "commonjs",
   "devDependencies": {
+    "@noble/curves": "1.9.7",
     "@nomicfoundation/hardhat-toolbox": "5.0.0",
     "@openzeppelin/contracts": "5.6.1",
     "@walletconnect/ethereum-provider": "2.25.0",
     "esbuild": "0.28.2",
     "ethers": "6.17.0",
     "hardhat": "2.28.6",
-    "qrcode-generator": "2.0.4"
+    "qrcode-generator": "2.0.4",
+    "zxing-wasm": "3.1.9"
   },
   "private": true
 }
