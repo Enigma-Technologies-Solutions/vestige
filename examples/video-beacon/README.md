@@ -13,22 +13,36 @@ ngrok http 8090         # signing needs HTTPS on the phone
 - The key belongs to the page's origin, so a different tunnel URL creates a different key.
 - If no fresh block arrives for 4 seconds, the code is covered instead of left on screen.
 
-A code proves the phone signed after that block existed. It does not yet tie the code to the rest of the picture:
-someone could copy the codes into another video. That needs a second code, added after editing, that signs a
-fingerprint of the frames.
+A filmed code proves the phone signed after that block existed. It doesn't tie the code to the rest of the picture: it
+could be copied into another video. The outer code does that.
+
+## Signing a finished video
+
+```sh
+npm run stamp:video -- edited.mov signed.mp4        # needs ffmpeg; --corner br|bl|tr|tl
+```
+
+Adds a second code, a new one each second, in a corner. Each signs the video's id, its place (`i of N`), the filmed codes
+visible in that second, and a coarse thumbnail of the picture outside the code: about 144 cells of brightness, 2 x 2 blocks
+of colour, averaged over the second, plus how much the frames moved. The output is SDR H.264 without the original's
+metadata (location, phone model, dates).
+
+The signing key is a P-256 key at `~/.config/vestige/video-key.pem`, created on first use. It isn't encrypted: whoever
+copies that file can sign as you.
 
 ## Checking a video
 
 ```sh
-npm run verify:video -- clip.mov            # needs ffmpeg; add --codes to list every code
-npm run verify:video -- clip.mov --signer 0x…   # require a known public key (x ‖ y)
+npm run verify:video -- signed.mp4 --signer 0x…     # the author's public key, as stamp:video prints it
 ```
 
-It samples 10 frames a second, reads the codes, fetches each block from Monad testnet and checks: signatures over the
-real block hashes; one key and one session; signing soon after each block; the video's clock against the phone's, which
-exposes cuts, speed changes, freezes and reordering; and codes from start to end.
+VERIFIED means the outer codes are all present, signed by one key, and match the picture. Filmed codes are checked
+against Monad testnet; cuts in them are shown as notes, since the author signed the edit.
 
-- Edits shorter than about 0.75 s can go unnoticed.
-- Without `--signer`, a pass means *some* key signed the codes. It doesn't say whose.
-- Codes pasted into another video pass. The report says so every time.
-- `analyze.mjs` holds the checks, `scripts/verify-video.mjs` the frame reading and RPC.
+What it doesn't catch:
+
+- Changes that keep each cell's average colour: fine detail, small text, a face altered within a cell or two.
+- The sound. It isn't signed.
+- Without `--signer`, whose key it was.
+
+Clips, crops and videos embedded in another frame are not verified, even when honest.

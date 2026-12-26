@@ -1,13 +1,14 @@
-// Reads the beacon codes in a video and checks them against Monad testnet. Needs ffmpeg on the PATH.
+// Checks a signed video: the outer codes against the picture, and the filmed codes against Monad testnet. Needs ffmpeg.
 // Usage: node scripts/verify-video.mjs <video> [--signer 0x…] [--fps 10] [--json] [--codes]
-// Exits 0 when every check passes, 1 when one fails, 2 when the video couldn't be checked.
-import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
+// --signer is the author's full public key, as stamp-video prints it.
+// Exits 0 when the picture is verified, 1 when it isn't, 2 when the video couldn't be read.
+import { existsSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
 import { analyze } from "../examples/video-beacon/analyze.mjs";
-import { NETWORK, PREFIX, fromHex } from "../examples/video-beacon/codec.mjs";
+import { analyzeOuter } from "../examples/video-beacon/analyze-outer.mjs";
+import { PREFIX } from "../examples/video-beacon/codec.mjs";
+import { BOX, FPS, OUTER_PREFIX, decodeOuter, toCells } from "../examples/video-beacon/outer.mjs";
+import { getBlock, probe, rawFrames, readQR } from "./video-io.mjs";
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -22,113 +23,83 @@ if (!file || !(fps > 0)) fail("Usage: node scripts/verify-video.mjs <video> [--s
 if (!existsSync(file)) fail("No such file: " + file);
 if (opt.signer && !/^0x[0-9a-f]{128}$/i.test(opt.signer)) fail("--signer takes the full public key: 0x and 128 hex digits");
 
-// The package's default is to download its WebAssembly from a CDN; use the installed copy.
-const wasm = readFileSync(createRequire(import.meta.url).resolve("zxing-wasm/reader/zxing_reader.wasm"));
-await prepareZXingModule({
-  overrides: { wasmBinary: wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.length) }, fireImmediately: true,
-});
+const { width: W, height: H } = await probe(file).catch((e) => fail(e.code === "ENOENT" ? "ffmpeg isn't installed" : e.message));
 
-// Greyscale frames as PGM: "P5\n<width> <height>\n255\n" then one byte per pixel. ffmpeg applies the rotation.
-async function* frames() {
-  const ff = spawn("ffmpeg", ["-v", "error", "-i", "file:" + file, "-map", "0:v:0", "-vf", `fps=${fps},format=gray`,
-    "-f", "image2pipe", "-c:v", "pgm", "-"], { stdio: ["ignore", "pipe", "inherit"] });
-  const closed = new Promise((resolve, reject) => ff.on("error", reject).on("close", resolve));
-  closed.catch(() => {});
-  let chunks = [], size = 0, need = 0;
-  for await (const chunk of ff.stdout) {
-    chunks.push(chunk);
-    size += chunk.length;
-    if (size < need) continue;
-    let buf = Buffer.concat(chunks);
-    for (;;) {
-      const head = /^P5\s(\d+)\s(\d+)\s255\s/.exec(buf.toString("latin1", 0, 40));
-      need = head ? head[0].length + head[1] * head[2] : 0;
-      if (!head || buf.length < need) break;
-      yield { width: +head[1], height: +head[2], grey: buf.subarray(head[0].length, need) };
-      buf = buf.subarray(need);
-    }
-    chunks = [buf];
-    size = buf.length;
-  }
-  if ((await closed) !== 0) throw new Error("ffmpeg couldn't read the video");
-}
-
+// Pass 1: every code anywhere in the frame.
 async function readCodes() {
-  const sightings = [];
+  const inner = [], outer = [];
   let count = 0;
-  for await (const { width, height, grey } of frames()) {
-    const data = new Uint8ClampedArray(width * height * 4);
-    for (let i = 0; i < grey.length; i++) data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = grey[i], (data[i * 4 + 3] = 255);
-    const found = await readBarcodes({ data, width, height }, { formats: ["QRCode"], tryHarder: true, maxNumberOfSymbols: 8 });
-    for (const r of found) if (r.isValid && r.text.startsWith(PREFIX)) sightings.push({ time: count / fps, text: r.text });
+  for await (const f of rawFrames(file, `fps=${fps}`, "gray", W * H)) {
+    for (const r of await readQR(f, W, H)) {
+      if (r.text.startsWith(PREFIX)) inner.push({ time: count / fps, text: r.text });
+      if (r.text.startsWith(OUTER_PREFIX)) outer.push(r);
+    }
     count++;
   }
-  return { sightings, count, duration: count / fps };
+  return { inner, outer, count, duration: count / fps };
 }
 
-async function rpc(method, params) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      const res = await fetch(NETWORK.rpc, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-        signal: AbortSignal.timeout(8000),
-      });
-      const { result, error } = await res.json();
-      if (error) throw new Error(error.message);
-      return result;
-    } catch (e) {
-      if (attempt === 4) throw new Error("Monad RPC: " + e.message);
-      await new Promise((r) => setTimeout(r, 300 * 2 ** attempt));
-    }
-  }
-}
-// At most 5 requests in flight: the public RPC limits bursts.
-let active = 0;
-const waiting = [];
-async function getBlock(n) {
-  if (active >= 5) await new Promise((r) => waiting.push(r));
-  else active++;
-  try {
-    const b = await rpc("eth_getBlockByNumber", ["0x" + n.toString(16), false]);
-    return b && { hash: fromHex(b.hash), timestamp: Number(b.timestamp) };
-  } finally {
-    if (waiting.length) waiting.shift()();
-    else active--;
-  }
+// Pass 2, only when there are outer codes: each frame's thumbnail, and the code in the signed box at that moment.
+async function readPicture(outer) {
+  const code = outer.map((r) => { try { return { r, g: decodeOuter(r.text) }; } catch { return null; } }).find(Boolean);
+  if (!code) return null;
+  const { r, g } = code, even = (n) => Math.floor(n / 2) * 2;
+  const x = even((g.boxCol * W) / g.cols), y = even((g.boxRow * H) / g.rows), w = even((BOX * W) / g.cols), h = even((BOX * H) / g.rows);
+  const p = Object.values(r.position).filter((q) => typeof q === "object"), mid = (k) => p.reduce((s, q) => s + q[k], 0) / p.length;
+  const across = Math.max(...p.map((q) => q.x)) - Math.min(...p.map((q) => q.x));
+  const placed = Math.abs(mid("x") - x - w / 2) < W * 0.02 && Math.abs(mid("y") - y - h / 2) < H * 0.02 && across > w * 0.6 && across < w;
+  const texts = [], cells = [];
+  await Promise.all([
+    (async () => {
+      for await (const f of rawFrames(file, `fps=${FPS},crop=${w}:${h}:${x}:${y},scale=iw*2:-1`, "gray", w * h * 4))
+        texts.push((await readQR(f, w * 2, h * 2)).find((q) => q.text.startsWith(OUTER_PREFIX))?.text ?? null);
+    })(),
+    (async () => {
+      for await (const f of rawFrames(file, `fps=${FPS},scale=${g.cols}:${g.rows}:flags=area`, "rgb24", g.cols * g.rows * 3)) cells.push(toCells(f));
+    })(),
+  ]);
+  return { frames: cells.map((c, i) => ({ cells: c, text: texts[i] ?? null })), grid: g, aspect: W / H, placed };
 }
 
-let read, report;
+let read, filmed, picture = null;
 try {
   read = await readCodes();
-  report = await analyze({ ...read, getBlock, signer: opt.signer });
+  filmed = await analyze({ sightings: read.inner, duration: read.duration, getBlock });
+  const frames = read.outer.length ? await readPicture(read.outer) : null;
+  if (frames?.frames.some((f) => f.text)) picture = await analyzeOuter({ ...frames, inner: read.inner.length ? filmed : null, signer: opt.signer });
 } catch (e) {
-  fail(e.code === "ENOENT" ? "ffmpeg isn't installed" : e.message);
+  fail(e.message);
 }
-const framesWithCode = new Set(read.sightings.map((s) => s.time)).size;
+
+// Cuts and gaps in the filmed codes are the author's own edits once the author has signed the finished picture.
+const EDITS = ["no edits", "codes throughout"];
+const notes = [], checks = [...(picture?.checks ?? [])];
+if (read.inner.length) for (const c of filmed.checks) (picture && EDITS.includes(c.id) && !c.ok ? notes : checks).push(c);
+const ok = Boolean(picture) && checks.every((c) => c.ok);
 
 if (opt.json) {
-  const { codes, ...rest } = report;
-  console.log(JSON.stringify({ file, frames: read.count, framesWithCode, duration: read.duration, ...rest,
-    codes: codes.map(({ from, until, seq, blockNumber, ms, problem }) => ({ from, until, seq, blockNumber, ms, problem })) }, null, 2));
+  console.log(JSON.stringify({
+    file, duration: read.duration, ok, signer: picture?.signer ?? null, video: picture?.video ?? null, checks, notes,
+    segments: picture?.segments.map(({ from, problem, code, fit }) => ({ from, problem, index: code?.index, luma: fit?.luma.error, chroma: fit?.chroma.error, mean: fit?.mean, motion: fit?.motion, signedMotion: code && code.motion / 4 })),
+    filmed: { blocks: filmed.blocks, times: filmed.filmed, session: filmed.session, phone: filmed.signer,
+      codes: filmed.codes.map(({ from, until, seq, blockNumber, ms, problem }) => ({ from, until, seq, blockNumber, ms, problem })) },
+  }, null, 2));
 } else {
-  console.log(`${file}\n${read.duration.toFixed(1)} s, code readable in ${framesWithCode} of ${read.count} sampled frames\n`);
+  console.log(`${file}\n${read.duration.toFixed(1)} s\n`);
   if (opt.codes) {
-    for (const c of report.codes)
-      console.log(`  ${c.from.toFixed(1).padStart(6)} s  code ${c.seq ?? "?"}  block ${c.blockNumber ?? "?"}  ${c.problem ?? "ok"}`);
+    for (const c of filmed.codes) console.log(`  ${c.from.toFixed(1).padStart(6)} s  filmed code ${c.seq ?? "?"}  block ${c.blockNumber ?? "?"}  ${c.problem ?? "ok"}`);
     console.log();
   }
-  for (const c of report.checks) console.log(`${c.ok ? "PASS" : "FAIL"}  ${c.id}: ${c.detail}`);
-  if (report.signer) {
-    console.log(`\nBlocks   ${report.blocks.join(" to ")}`);
-    console.log(`Filmed   ${report.filmed.map((d) => d.toISOString()).join(" to ")} (phone's clock)`);
-    console.log(`Session  ${report.session}`);
-    console.log(`Signer   ${report.signer}`);
-    if (report.missed.length) console.log(`Unread   codes ${report.missed.join(", ")}`);
-  }
-  console.log(`\n${report.ok ? "The beacon codes check out." : "The beacon codes do NOT check out."}`);
-  if (report.ok && !opt.signer) console.log("Nobody has been named as the signer: pass --signer to require a known key.");
-  console.log("Not checked: whether the rest of the picture belongs with these codes. They could be copied from another video.");
+  for (const c of checks) console.log(`${c.ok ? "PASS" : "FAIL"}  ${c.id}: ${c.detail}`);
+  for (const c of notes) console.log(`NOTE  the filmed codes show an edit: ${c.detail}`);
+  if (filmed.signer) console.log(`\nFilmed   ${filmed.filmed.map((d) => d.toISOString()).join(" to ")} (phone's clock)\nBlocks   ${filmed.blocks.join(" to ")}`);
+  if (picture?.signer) console.log(`${filmed.signer ? "" : "\n"}Video    ${picture.video}\nSigner   ${picture.signer}`);
+  console.log();
+  if (ok) {
+    console.log("VERIFIED: this picture is the one the signer signed." + (opt.signer ? "" : " Pass --signer to require a known key."));
+    if (picture.filmed === "unreadable") console.log("The filmed codes are too small to read here, so the filming time isn't confirmed.");
+    console.log("Not covered: the sound, and changes too small or faint for a coarse thumbnail.");
+  } else if (!picture) console.log(`NOT VERIFIED: nobody has signed this picture.${read.inner.length ? " Filmed codes alone could be copied from another video." : ""}`);
+  else console.log("NOT VERIFIED: see the failed checks.");
 }
-process.exitCode = report.ok ? 0 : 1;
+process.exitCode = ok ? 0 : 1;

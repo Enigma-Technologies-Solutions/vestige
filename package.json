@@ -11,6 +11,7 @@
     "serve": "node scripts/serve.js",
     "serve:video": "node scripts/serve-video.js",
     "verify:video": "node scripts/verify-video.mjs",
+    "stamp:video": "node scripts/stamp-video.mjs",
     "deploy:build": "node scripts/build-wallet.js && hardhat run scripts/export-deploy.js",
     "deploy:local-factory": "hardhat run scripts/local-factory.js --network localhost",
     "verify": "hardhat run scripts/verify.js",
