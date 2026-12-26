@@ -74,26 +74,33 @@ export async function analyze({ sightings, duration, getBlock, signer }) {
   const ages = good.map((c) => c.blockAge);
   check("fresh blocks", !late.length, `signed ${Math.min(...ages).toFixed(1)} to ${Math.max(...ages).toFixed(1)} s after each block, by the phone's clock`);
 
+  // A code may be on show before it can be read, so each arrived some time between the last sighting of the code before
+  // it and its own first sighting. The first was already on show when filming began, for at most about one code's time.
+  const steps = good.slice(1).map((c, i) => (c.ms - good[i].ms) / 1000).filter((x) => x > 0).sort((x, y) => x - y);
+  const usual = steps[steps.length >> 1] ?? 0;
+  const arrived = good.map((c, i) => ({ early: i ? Math.min(c.from, good[i - 1].until) : c.from - usual, late: c.from }));
+  // Seconds by which the phone's clock ran ahead of (+) or behind (-) the video between two codes, at the least.
+  const gap = (i, j) => {
+    const phone = (good[j].ms - good[i].ms) / 1000;
+    const longest = arrived[j].late - arrived[i].early, shortest = arrived[j].early - arrived[i].late;
+    return phone > longest ? phone - longest : phone < shortest ? phone - shortest : 0;
+  };
   const edits = [];
   const missed = [];
   for (let i = 1; i < good.length; i++) {
-    const a = good[i - 1], b = good[i];
-    const video = b.from - a.from, phone = (b.ms - a.ms) / 1000;
+    const a = good[i - 1], b = good[i], d = gap(i - 1, i);
     if (b.seq <= a.seq) edits.push({ at: b.from, detail: `code ${a.seq} is followed by ${b.seq}: repeated or reordered` });
     else {
       for (let n = a.seq + 1; n < b.seq; n++) missed.push(n);
-      // The first code was already on show when filming began, so its step looks short by an unknown part of one code.
-      const partial = i === 1 && b.seq === a.seq + 1;
-      if (!partial && phone - video > STEP_TOLERANCE) edits.push({ at: b.from, detail: `${(phone - video).toFixed(1)} s missing (cut or sped up)` });
-      else if (video - phone > STEP_TOLERANCE) edits.push({ at: b.from, detail: `${(video - phone).toFixed(1)} s added (slowed, frozen or inserted)` });
+      if (d > STEP_TOLERANCE) edits.push({ at: b.from, detail: `about ${d.toFixed(1)} s missing (cut or sped up)` });
+      else if (d < -STEP_TOLERANCE) edits.push({ at: b.from, detail: `about ${(-d).toFixed(1)} s added (slowed, frozen or inserted)` });
     }
   }
   const first = good[0], last = good.at(-1), base = good[1] ?? first; // the first code whose arrival was filmed
   const videoSpan = last.from - base.from, phoneSpan = (last.ms - base.ms) / 1000;
   // Small speed changes stay under the step tolerance, but add up over the clip.
-  const drift = phoneSpan - videoSpan;
   const speed = videoSpan > 0 ? phoneSpan / videoSpan : null;
-  if (!edits.length && Math.abs(drift) > STEP_TOLERANCE) edits.push({ at: base.from, detail: `the clip runs at ${speed.toFixed(2)}x speed` });
+  if (!edits.length && good.length > 2 && Math.abs(gap(1, good.length - 1)) > STEP_TOLERANCE) edits.push({ at: base.from, detail: `the clip runs at about ${speed.toFixed(2)}x speed` });
   check("no edits", good.length > 2 && !edits.length,
     good.length < 3 ? "too few codes to tell"
       : edits.length ? edits.map((e) => `at ${at(e.at)}: ${e.detail}`).join("; ")

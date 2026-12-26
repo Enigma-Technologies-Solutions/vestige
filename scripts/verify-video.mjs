@@ -91,7 +91,7 @@ if (opt.json) {
     console.log();
   }
   for (const c of checks) console.log(`${c.ok ? "PASS" : "FAIL"}  ${c.id}: ${c.detail}`);
-  for (const c of notes) console.log(`NOTE  the filmed codes show an edit: ${c.detail}`);
+  for (const c of notes) console.log(`NOTE  ${c.id === "no edits" ? "the filmed codes show an edit" : "some filmed codes are absent or unreadable"}: ${c.detail}`);
   if (filmed.signer) console.log(`\nFilmed   ${filmed.filmed.map((d) => d.toISOString()).join(" to ")} (phone's clock)\nBlocks   ${filmed.blocks.join(" to ")}`);
   if (picture?.signer) console.log(`${filmed.signer ? "" : "\n"}Video    ${picture.video}\nSigner   ${picture.signer}`);
   console.log();

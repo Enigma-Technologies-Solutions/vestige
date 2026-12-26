@@ -45,6 +45,12 @@ describe("Video beacon analysis", () => {
     expect(r.missed).to.have.length(1);
   });
 
+  it("doesn't mistake a code that was read late for an edit", async () => {
+    // Code 6 is on show from 5.1 s but only readable from 5.9 s; the last code only at its end.
+    const late = clip.filter((s) => !(s.time >= 5.1 && s.time < 5.9) && !(s.time >= 11.1 && s.time < 11.95 && s.time < clip.at(-1).time));
+    expect((await run(late)).ok).to.equal(true);
+  });
+
   it("detects cuts, speed changes, freezes and reversal", async () => {
     expect(failed(await run(cut(3.1, 6.1)))).to.deep.equal(["no edits"]);
     expect(failed(await run(clip.map((s) => ({ ...s, time: s.time / 1.2 }))))).to.deep.equal(["no edits"]);
