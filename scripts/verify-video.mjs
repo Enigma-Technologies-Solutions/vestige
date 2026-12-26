@@ -7,8 +7,8 @@ import { parseArgs } from "node:util";
 import { analyze } from "../examples/video-beacon/analyze.mjs";
 import { analyzeOuter } from "../examples/video-beacon/analyze-outer.mjs";
 import { PREFIX } from "../examples/video-beacon/codec.mjs";
-import { BOX, FPS, OUTER_PREFIX, decodeOuter, toCells } from "../examples/video-beacon/outer.mjs";
-import { getBlock, probe, rawFrames, readQR } from "./video-io.mjs";
+import { BOX, FINE, FPS, OUTER_PREFIX, decodeOuter, toCells } from "../examples/video-beacon/outer.mjs";
+import { getBlock, probe, rawFrames, readQR, readSound } from "./video-io.mjs";
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -23,7 +23,7 @@ if (!file || !(fps > 0)) fail("Usage: node scripts/verify-video.mjs <video> [--s
 if (!existsSync(file)) fail("No such file: " + file);
 if (opt.signer && !/^0x[0-9a-f]{128}$/i.test(opt.signer)) fail("--signer takes the full public key: 0x and 128 hex digits");
 
-const { width: W, height: H } = await probe(file).catch((e) => fail(e.code === "ENOENT" ? "ffmpeg isn't installed" : e.message));
+const { width: W, height: H, audio } = await probe(file).catch((e) => fail(e.code === "ENOENT" ? "ffmpeg isn't installed" : e.message));
 
 // Pass 1: every code anywhere in the frame.
 async function readCodes() {
@@ -49,16 +49,18 @@ async function readPicture(outer) {
   const across = Math.max(...p.map((q) => q.x)) - Math.min(...p.map((q) => q.x));
   const placed = Math.abs(mid("x") - x - w / 2) < W * 0.02 && Math.abs(mid("y") - y - h / 2) < H * 0.02 && across > w * 0.6 && across < w;
   const texts = [], cells = [];
+  let sound = null;
   await Promise.all([
+    (async () => (sound = await readSound(file, audio)))(),
     (async () => {
       for await (const f of rawFrames(file, `fps=${FPS},crop=${w}:${h}:${x}:${y},scale=iw*2:-1`, "gray", w * h * 4))
         texts.push((await readQR(f, w * 2, h * 2)).find((q) => q.text.startsWith(OUTER_PREFIX))?.text ?? null);
     })(),
     (async () => {
-      for await (const f of rawFrames(file, `fps=${FPS},scale=${g.cols}:${g.rows}:flags=area`, "rgb24", g.cols * g.rows * 3)) cells.push(toCells(f));
+      for await (const f of rawFrames(file, `fps=${FPS},scale=${g.cols * FINE}:${g.rows * FINE}:flags=area`, "rgb24", g.cols * g.rows * FINE ** 2 * 3)) cells.push(toCells(f));
     })(),
   ]);
-  return { frames: cells.map((c, i) => ({ cells: c, text: texts[i] ?? null })), grid: g, aspect: W / H, placed };
+  return { frames: cells.map((c, i) => ({ cells: c, text: texts[i] ?? null })), grid: g, aspect: W / H, placed, sound };
 }
 
 let read, filmed, picture = null;
@@ -73,14 +75,14 @@ try {
 
 // Cuts and gaps in the filmed codes are the author's own edits once the author has signed the finished picture.
 const EDITS = ["no edits", "codes throughout"];
-const notes = [], checks = [...(picture?.checks ?? [])];
+const notes = [...(picture?.notes ?? [])], checks = [...(picture?.checks ?? [])];
 if (read.inner.length) for (const c of filmed.checks) (picture && EDITS.includes(c.id) && !c.ok ? notes : checks).push(c);
 const ok = Boolean(picture) && checks.every((c) => c.ok);
 
 if (opt.json) {
   console.log(JSON.stringify({
     file, duration: read.duration, ok, signer: picture?.signer ?? null, video: picture?.video ?? null, checks, notes,
-    segments: picture?.segments.map(({ from, problem, code, fit }) => ({ from, problem, index: code?.index, luma: fit?.luma.error, chroma: fit?.chroma.error, mean: fit?.mean, motion: fit?.motion, signedMotion: code && code.motion / 4 })),
+    segments: picture?.segments.map(({ from, problem, code, fit, sound }) => ({ from, problem, index: code?.index, ...fit, sound })),
     filmed: { blocks: filmed.blocks, times: filmed.filmed, session: filmed.session, phone: filmed.signer,
       codes: filmed.codes.map(({ from, until, seq, blockNumber, ms, problem }) => ({ from, until, seq, blockNumber, ms, problem })) },
   }, null, 2));
@@ -91,14 +93,14 @@ if (opt.json) {
     console.log();
   }
   for (const c of checks) console.log(`${c.ok ? "PASS" : "FAIL"}  ${c.id}: ${c.detail}`);
-  for (const c of notes) console.log(`NOTE  ${c.id === "no edits" ? "the filmed codes show an edit" : "some filmed codes are absent or unreadable"}: ${c.detail}`);
+  for (const c of notes) console.log(`NOTE  ${c.id === "no edits" ? "the filmed codes show an edit" : c.id === "codes throughout" ? "some filmed codes are absent or unreadable" : c.id}: ${c.detail}`);
   if (filmed.signer) console.log(`\nFilmed   ${filmed.filmed.map((d) => d.toISOString()).join(" to ")} (phone's clock)\nBlocks   ${filmed.blocks.join(" to ")}`);
   if (picture?.signer) console.log(`${filmed.signer ? "" : "\n"}Video    ${picture.video}\nSigner   ${picture.signer}`);
   console.log();
   if (ok) {
-    console.log("VERIFIED: this picture is the one the signer signed." + (opt.signer ? "" : " Pass --signer to require a known key."));
+    console.log(`VERIFIED: ${picture.sound === "checked" ? "this picture and sound are" : "this picture is"} what the signer signed.` + (opt.signer ? "" : " Pass --signer to require a known key."));
     if (picture.filmed === "unreadable") console.log("The filmed codes are too small to read here, so the filming time isn't confirmed.");
-    console.log("Not covered: the sound, and changes too small or faint for a coarse thumbnail.");
+    console.log("Not covered: changes too small or faint for the signed thumbnails.");
   } else if (!picture) console.log(`NOT VERIFIED: nobody has signed this picture.${read.inner.length ? " Filmed codes alone could be copied from another video." : ""}`);
   else console.log("NOT VERIFIED: see the failed checks.");
 }

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
 import { NETWORK, fromHex } from "../examples/video-beacon/codec.mjs";
+import { RATE } from "../examples/video-beacon/sound.mjs";
 
 // The package's default is to download its WebAssembly from a CDN; use the installed copy.
 const wasm = readFileSync(createRequire(import.meta.url).resolve("zxing-wasm/reader/zxing_reader.wasm"));
@@ -100,4 +101,12 @@ export async function getBlock(n) {
     if (waiting.length) waiting.shift()();
     else active--;
   }
+}
+
+/** The sound as mono samples on the video's timeline, or null if the stream index is null. */
+export async function readSound(file, stream) {
+  if (stream === null) return null;
+  const raw = await run("ffmpeg", ["-v", "error", "-i", "file:" + file, "-map", "0:" + stream, "-af", "aresample=async=1:first_pts=0",
+    "-ac", "1", "-ar", String(RATE), "-f", "f32le", "-"]);
+  return new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + (raw.length & ~3)));
 }

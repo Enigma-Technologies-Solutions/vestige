@@ -22,10 +22,14 @@ could be copied into another video. The outer code does that.
 npm run stamp:video -- edited.mov signed.mp4        # needs ffmpeg; --corner br|bl|tr|tl
 ```
 
-Adds a second code, a new one each second, in a corner. Each signs the video's id, its place (`i of N`), the filmed codes
-visible in that second, and a coarse thumbnail of the picture outside the code: about 144 cells of brightness, 2 x 2 blocks
-of colour, averaged over the second, plus how much the frames moved. The output is SDR H.264 without the original's
-metadata (location, phone model, dates).
+Adds a second code in a corner, changing three times a second. Each signs the video's id, its place (`i of N`), the filmed
+codes on show, and for its third of a second:
+
+- the picture outside the code: brightness of about 144 cells, a third of the 9 finer cells inside each (three codes cover
+  them all), and one colour channel, plus how much the frames moved;
+- the sound from 200 to 3600 Hz: its level, and 84 signs of how energy moves between frequency bands (`sound.mjs`).
+
+The output is SDR H.264 without the original's metadata (location, phone model, dates).
 
 The signing key is a P-256 key at `~/.config/vestige/video-key.pem`, created on first use. It isn't encrypted: whoever
 copies that file can sign as you.
@@ -39,10 +43,14 @@ npm run verify:video -- signed.mp4 --signer 0x…     # the author's public key,
 VERIFIED means the outer codes are all present, signed by one key, and match the picture. Filmed codes are checked
 against Monad testnet; cuts in them are shown as notes, since the author signed the edit.
 
+A changed volume passes. A file without its sound passes with a note. The limits come from re-encodes of one clip down to
+360p, which reached about half of them.
+
 What it doesn't catch:
 
-- Changes that keep each cell's average colour: fine detail, small text, a face altered within a cell or two.
-- The sound. It isn't signed.
+- Changes smaller or fainter than a fine cell shows (40 px in a 1080p video), and sound outside 200 to 3600 Hz.
+- A forgery built on purpose to match the signed thumbnails and sound signs. Both are public, so this is possible in
+  principle; it hasn't been tried.
 - Without `--signer`, whose key it was.
 
 Clips, crops and videos embedded in another frame are not verified, even when honest.

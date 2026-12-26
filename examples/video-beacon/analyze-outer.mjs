@@ -1,9 +1,11 @@
-// Checks the outer codes of a signed video against its picture. Pure logic, like analyze.mjs.
-import { FPS, decodeOuter, innerLink, mismatch, outerKey, summarize } from "./outer.mjs";
+// Checks the outer codes of a signed video against its picture and sound. Pure logic, like analyze.mjs.
+import { FPS, PER_SEGMENT, decodeOuter, innerLink, mismatch, outerKey, summarize, unpackSound } from "./outer.mjs";
+import { SILENT, disagreement, listen } from "./sound.mjs";
 import { toHex } from "./codec.mjs";
 
-// Limits on how far a cell may lie outside its signed step (0 to 255 scale), and on motion.
-export const LIMITS = { luma: 10, chroma: 4, mean: 0.8, motion: 2 };
+// Honest re-encodes down to 360p measured at most about half of these.
+// Limits on how far a cell may lie outside its signed step (0 to 255 scale), on motion, and on sound.
+export const LIMITS = { luma: 10, chroma: 4, detail: 14, mean: 0.6, motion: 2, sound: 0.3, level: 9 };
 const LENGTH_TOLERANCE = 0.1; // seconds a segment may run long or short
 
 const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -12,9 +14,10 @@ const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
  * frames: [{ text, cells }], one per 1/FPS s: the outer code read in that frame (or null) and its thumbnail.
  * grid: { cols, rows, boxCol, boxRow }, from the first outer code. aspect: the video's width / height.
  * placed: whether the code sits where it says it does.
+ * sound: mono samples at sound.mjs's RATE, or null if the file has no sound.
  * inner: the result of analyze(), or null if no filmed codes were read.
  */
-export async function analyzeOuter({ frames, grid, aspect, placed, inner, signer }) {
+export async function analyzeOuter({ frames, grid, aspect, placed, sound, inner, signer }) {
   // A frame whose code can't be read counts towards the segment around it, so blurring a code hides nothing.
   const first = frames.find((f) => f.text);
   const segments = [];
@@ -65,16 +68,58 @@ export async function analyzeOuter({ frames, grid, aspect, placed, inner, signer
   check("framing", shape && placed, shape && placed ? "same shape, code in its place" : "the picture was cropped, resized unevenly or placed inside another");
 
   const usable = good.filter((s) => s.code.cols === grid.cols && s.code.rows === grid.rows);
+  const kinds = { luma: LIMITS.luma, chroma: LIMITS.chroma, detail: LIMITS.detail };
   for (const s of usable) {
-    const mean = summarize(s.cells, s.code);
-    s.fit = { ...mismatch(mean, s.code, s.code.print), motion: Math.abs(mean.motion - s.code.motion / 4) };
-    s.motionLimit = LIMITS.motion + s.code.motion / 4 / 3;
+    const mean = summarize(s.cells, s.code), cells = mismatch(mean, s.code, s.code.index, s.code.print);
+    s.fit = { mean: cells.reduce((sum, c) => sum + c.error, 0) / cells.length, motion: Math.abs(mean.motion - s.code.motion / 4) };
+    for (const kind in kinds) s.fit[kind] = Math.max(...cells.filter((c) => c.kind === kind).map((c) => c.error));
+    s.worst = cells.reduce((x, c) => (c.error / kinds[c.kind] > x.error / kinds[x.kind] ? c : x));
+    s.off = Object.keys(kinds).some((k) => s.fit[k] > kinds[k]) || s.fit.mean > LIMITS.mean ||
+      s.fit.motion > LIMITS.motion + s.code.motion / 12;
   }
-  const off = usable.filter((s) => s.fit.luma.error > LIMITS.luma || s.fit.chroma.error > LIMITS.chroma || s.fit.mean > LIMITS.mean || s.fit.motion > s.motionLimit);
+  const off = usable.filter((s) => s.off);
   const place = (e, g) => `${["top", "middle", "bottom"][Math.min(2, Math.floor((e.r / g.rows) * 3))]} ${["left", "centre", "right"][Math.min(2, Math.floor((e.c / g.cols) * 3))]}`;
+  // Neighbouring segments as one stretch: "5.0 to 6.3 s".
+  const stretches = (xs) => {
+    const out = [];
+    for (const s of xs) {
+      const until = s.from + s.cells.length / FPS, last = out.at(-1);
+      if (last && s.from - last.until < 0.05) last.until = until;
+      else out.push({ from: s.from, until, s });
+    }
+    return out;
+  };
+  const span = (x) => `${x.from.toFixed(1)} to ${x.until.toFixed(1)} s`;
   check("picture matches", usable.length === good.length && !off.length,
-    off.length ? `${off.length} of ${good.length} segments differ: ` + list(off.map((s) => `at ${at(s)}, most in the ${place(s.fit.luma.error >= s.fit.chroma.error ? s.fit.luma : s.fit.chroma, s.code)}`))
+    off.length ? `differs at ` + list(stretches(off).map((x) => `${span(x)} (${place(x.s.worst, x.s.code)})`))
       : usable.length < good.length ? "codes disagree about the grid" : `all ${good.length} segments show what was signed`);
+
+  // Sound: encoders shift it by a few hundredths of a second and may change the volume, both for the whole file.
+  const notes = [];
+  const signed = good.map((s) => ({ s, ...unpackSound(s.code.sound) }));
+  const audible = signed.filter((x) => x.level > SILENT);
+  let heard = "none";
+  if (sound) {
+    const hear = (x, shift) => listen(sound, x.s.from + shift, PER_SEGMENT / FPS);
+    const sample = audible.filter((_, i) => i % Math.ceil(audible.length / 12) === 0);
+    let shift = 0, best = Infinity;
+    for (let t = -0.12; t < 0.121 && sample.length; t += 0.01) {
+      const sum = sample.reduce((n, x) => n + disagreement(hear(x, t).diffs, x.bits), 0);
+      if (sum < best) (best = sum), (shift = t);
+    }
+    for (const x of signed) x.now = hear(x, shift);
+    const gains = audible.map((x) => x.now.db - (x.level * 6 - 84)).sort((a, b) => a - b), gain = gains[gains.length >> 1] ?? 0;
+    for (const x of signed) {
+      x.s.sound = { shift, gain, level: x.level, change: x.now.db - gain - (x.level * 6 - 84), wrong: disagreement(x.now.diffs, x.bits) };
+      x.off = x.level > SILENT ? x.s.sound.wrong > LIMITS.sound || Math.abs(x.s.sound.change) > LIMITS.level : x.now.level > SILENT + 1;
+    }
+    const bad = signed.filter((x) => x.off).map((x) => x.s);
+    check("sound matches", !bad.length, bad.length ? "differs at " + list(stretches(bad).map(span)) : audible.length ? "every segment sounds as signed" : "silent, as signed");
+    heard = "checked";
+  } else if (audible.length) {
+    notes.push({ id: "sound", ok: false, detail: "this file has no sound, though the signed video did" });
+    heard = "removed";
+  }
 
   // The filmed codes must be the ones the outer codes name. Codes too small to read are reported, not failed.
   const expectsInner = head.innerCount > 0 || head.innerLink.some((x) => x);
@@ -82,13 +127,13 @@ export async function analyzeOuter({ frames, grid, aspect, placed, inner, signer
   if (inner?.codes.length) {
     const linked = inner.codes[0].key && inner.session && same(await innerLink(inner.codes[0].key, inner.codes[0].session), head.innerLink);
     const stray = good.filter((s) => {
-      const until = s.from + s.cells.length / FPS, { innerFirst: a, innerCount: n } = s.code;
-      return inner.codes.some((c) => c.from >= s.from + 0.1 && c.until <= until - 0.1 && (c.seq < a || c.seq >= a + n));
+      const middle = s.from + s.cells.length / FPS / 2, { innerFirst: a, innerCount: n } = s.code;
+      return inner.codes.some((c) => c.from <= middle && c.until >= middle && (c.seq < a || c.seq >= a + n));
     });
     const ok = Boolean(linked) && !stray.length;
-    check("filmed codes belong", ok, ok ? "same phone, session and order as signed" : linked ? `unexpected codes at ${list(stray.map(at))}` : "not the filmed codes that were signed");
+    check("filmed codes belong", ok, ok ? "same phone, session and order as signed" : linked ? `unexpected codes at ${list(stretches(stray).map(span))}` : "not the filmed codes that were signed");
     filmed = "read";
   } else if (expectsInner) filmed = "unreadable";
 
-  return { ok: checks.every((c) => c.ok), checks, segments, signer: oneKey ? key : null, video: toHex(head.video), filmed };
+  return { ok: checks.every((c) => c.ok), checks, notes, segments, signer: oneKey ? key : null, video: toHex(head.video), filmed, sound: heard };
 }

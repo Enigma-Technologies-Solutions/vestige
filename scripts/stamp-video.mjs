@@ -1,4 +1,4 @@
-// Signs a finished video: adds a code per second that signs what the rest of the picture shows. Needs ffmpeg.
+// Signs a finished video: adds codes, three a second, that sign the rest of the picture and the sound. Needs ffmpeg.
 // Usage: node scripts/stamp-video.mjs <in> <out.mp4> [--corner br|bl|tr|tl] [--key file] [--force]
 // The key is a P-256 private key in PEM form, created on first use at ~/.config/vestige/video-key.pem (mode 600).
 import { spawn } from "node:child_process";
@@ -10,8 +10,9 @@ import { parseArgs } from "node:util";
 import qrcode from "qrcode-generator";
 import { analyze } from "../examples/video-beacon/analyze.mjs";
 import { PREFIX, concat, keyTag, toHex } from "../examples/video-beacon/codec.mjs";
-import { BOX, FPS, SEGMENT, fingerprint, gridFor, innerLink, signOuter, summarize, toCells } from "../examples/video-beacon/outer.mjs";
-import { getBlock, probe, rawFrames, readQR } from "./video-io.mjs";
+import { BOX, FINE, FPS, PER_SEGMENT, fingerprint, gridFor, innerLink, packSound, signOuter, summarize, toCells } from "../examples/video-beacon/outer.mjs";
+import { listen } from "../examples/video-beacon/sound.mjs";
+import { getBlock, probe, rawFrames, readQR, readSound } from "./video-io.mjs";
 
 const { values: opt, positionals: [input, output] } = parseArgs({
   allowPositionals: true,
@@ -53,10 +54,11 @@ const prepare = `fps=${info.rate > 60 ? 60 : info.rateText},${sdr}`;
 
 const cells = [];
 const inner = [];
-let samples = 0;
+let samples = 0, sound = null;
 await Promise.all([
+  (async () => (sound = await readSound(input, info.audio)))(),
   (async () => {
-    for await (const f of rawFrames(input, `${prepare},fps=${FPS},scale=${grid.cols}:${grid.rows}:flags=area`, "rgb24", grid.cols * grid.rows * 3))
+    for await (const f of rawFrames(input, `${prepare},fps=${FPS},scale=${grid.cols * FINE}:${grid.rows * FINE}:flags=area`, "rgb24", grid.cols * grid.rows * FINE ** 2 * 3))
       cells.push(toCells(f));
   })(),
   (async () => {
@@ -77,7 +79,7 @@ if (inner.length) {
 const link = filmed ? await innerLink(filmed.codes[0].key, filmed.codes[0].session) : new Uint8Array(8);
 
 // A tail shorter than half a segment joins the last one, so every code stays up long enough to read.
-const per = SEGMENT * FPS, total = Math.max(1, Math.round(cells.length / per)), video = new Uint8Array(randomBytes(8));
+const per = PER_SEGMENT, total = Math.max(1, Math.round(cells.length / per)), video = new Uint8Array(randomBytes(8));
 if (total > 65535) fail("The video is too long");
 const boxX = Math.floor((grid.boxCol * W) / grid.cols), boxY = Math.floor((grid.boxRow * H) / grid.rows);
 const boxW = Math.ceil(((grid.boxCol + BOX) * W) / grid.cols) - boxX, boxH = Math.ceil(((grid.boxRow + BOX) * H) / grid.rows) - boxY;
@@ -86,18 +88,20 @@ const images = [];
 let modulePx = 0;
 for (let index = 0; index < total; index++) {
   const last = index === total - 1, frames = cells.slice(index * per, last ? undefined : (index + 1) * per);
-  const from = index * SEGMENT, until = from + frames.length / FPS;
-  const seqs = (filmed?.codes ?? []).filter((c) => c.until >= from && c.from < until).map((c) => c.seq);
+  const from = (index * per) / FPS, until = from + frames.length / FPS;
+  // From the code on show as the segment starts to the one on show as it ends, so a code caught mid-change is covered.
+  const codes = filmed?.codes ?? [], start = codes.findLast((c) => c.from <= from) ?? codes[0], end = codes.find((c) => c.until >= until) ?? codes.at(-1);
+  const seqs = codes.length ? [start.seq, end.seq] : [];
   const mean = summarize(frames, grid), first = seqs.length ? Math.min(...seqs) : 0;
   const text = await signOuter({
     video, index, total, ms: Math.round((frames.length / FPS) * 1000), aspect: Math.round((W / H) * 10000), ...grid,
     innerLink: link, innerFirst: first, innerCount: seqs.length ? Math.max(...seqs) - first + 1 : 0,
-    motion: Math.min(255, Math.round(mean.motion * 4)), print: fingerprint(mean, grid),
+    motion: Math.min(255, Math.round(mean.motion * 4)), sound: packSound(listen(sound ?? [], from, per / FPS)), print: fingerprint(mean, grid, index),
   }, key, tag);
   const qr = qrcode(0, "L");
   qr.addData(text, "Alphanumeric");
   qr.make();
-  const n = qr.getModuleCount(), px = Math.floor(Math.min(boxW, boxH) / (n + 8));
+  const n = qr.getModuleCount(), px = Math.floor(Math.min(boxW, boxH) / (n + 6)); // at least 3 quiet modules a side
   if (px < 2) fail("The video is too small to carry a readable code");
   modulePx = px;
   const img = Buffer.alloc(boxW * boxH, 255), ox = (boxW - n * px) >> 1, oy = (boxH - n * px) >> 1;
@@ -106,7 +110,7 @@ for (let index = 0; index < total; index++) {
   images.push(img);
 }
 
-const args = ["-v", "error", "-y", "-i", "file:" + input, "-f", "rawvideo", "-pix_fmt", "gray", "-s", `${boxW}x${boxH}`, "-r", String(1 / SEGMENT), "-i", "-",
+const args = ["-v", "error", "-y", "-i", "file:" + input, "-f", "rawvideo", "-pix_fmt", "gray", "-s", `${boxW}x${boxH}`, "-r", `${FPS}/${PER_SEGMENT}`, "-i", "-",
   "-filter_complex", `[0:v:0]${prepare}[v];[1:v]scale=out_range=tv,format=yuv420p[q];[v][q]overlay=${boxX}:${boxY}:eof_action=repeat[o]`,
   "-map", "[o]", ...(info.audio === null ? [] : ["-map", "0:" + info.audio, "-c:a", "aac", "-b:a", "192k"]),
   "-map_metadata", "-1", "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p",
@@ -120,4 +124,4 @@ await new Promise((done, bad) => {
 
 console.log(`\nSigned ${total} segments of ${output} (${grid.cols} x ${grid.rows} grid, ${modulePx} px modules)`);
 console.log(`Video    ${toHex(video)}\nSigner   ${toHex(xy)}`);
-console.log("Not signed: the sound.");
+console.log(sound ? "The sound is signed too." : "The video has no sound, and is signed as silent.");
