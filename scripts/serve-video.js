@@ -13,7 +13,7 @@ const FILES = {
   "/app.mjs": page("app.mjs"),
   "/codec.mjs": page("codec.mjs"),
   "/style.css": page("style.css"),
-  "/vendor/qrcode.js": require.resolve("qrcode-generator"),
+  "/qrcode.js": require.resolve("qrcode-generator"),
   "/assets/favicon.svg": path.join(ROOT, "web", "assets", "favicon.svg"),
   "/assets/fonts.css": path.join(ROOT, "web", "assets", "fonts.css"),
 };

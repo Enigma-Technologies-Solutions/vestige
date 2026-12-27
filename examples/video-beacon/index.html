@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://testnet-rpc.monad.xyz; object-src 'none'; base-uri 'none'">
   <meta name="theme-color" content="#0A0A09">
   <meta name="robots" content="noindex">
   <meta name="mobile-web-app-capable" content="yes">
@@ -10,9 +11,9 @@
   <title>Vestige video beacon</title>
   <link rel="icon" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/fonts.css">
-  <link rel="stylesheet" href="/style.css">
-  <script src="/vendor/qrcode.js" defer></script>
-  <script type="module" src="/app.mjs"></script>
+  <link rel="stylesheet" href="style.css">
+  <script src="qrcode.js" defer></script>
+  <script type="module" src="app.mjs"></script>
 </head>
 <body>
   <main id="setup">

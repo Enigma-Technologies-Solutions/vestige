@@ -10,7 +10,8 @@ ngrok http 8090         # signing needs HTTPS on the phone
 ```
 
 - `codec.mjs`: what a code carries, and the statement it signs.
-- The key belongs to the page's origin, so a different tunnel URL creates a different key.
+- `npm run site:build` also puts this page in the public site, at `/video/beacon/`.
+- The key belongs to the page's origin: a fixed address keeps it, and a different tunnel URL creates a different key.
 - If no fresh block arrives for 4 seconds, the code is covered instead of left on screen.
 
 A filmed code proves the phone signed after that block existed. It doesn't tie the code to the rest of the picture: it
