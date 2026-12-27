@@ -90,7 +90,7 @@ keys and block can record different payloads. A `P256` signature proves possessi
 Gas per `cosign` on Hardhat: about 76k (P256 + P256), 88k (mixed), 100k (WebAuthn + WebAuthn) with the P-256
 precompile; about 550k to 580k with the Solidity fallback.
 
-## Contract: `contracts/VestigeV3.sol` (not deployed, not independently reviewed)
+## Contract: `contracts/VestigeV3.sol` (testnets only, not independently reviewed)
 
 V2 plus blockchain wallets. Either party may be any of four kinds, in any combination:
 
