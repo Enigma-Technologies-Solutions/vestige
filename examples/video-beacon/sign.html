@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Sign a video · Vestige</title>
+  <link rel="icon" href="/assets/favicon.svg">
+  <link rel="stylesheet" href="/assets/fonts.css">
+  <link rel="stylesheet" href="/sign.css">
+  <script src="/vendor/wallet.js" defer></script>
+  <script src="/sign.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <img src="/assets/favicon.svg" alt="" width="40" height="40">
+      <h1>Sign a video</h1>
+      <p>Adds codes that prove your wallet vouches for this picture and sound. The video stays on this computer.</p>
+    </header>
+
+    <section id="choose">
+      <h2>1. Video</h2>
+      <label id="drop">
+        <input type="file" id="file" accept="video/*,.mov,.mp4,.m4v,.webm,.mkv">
+        <strong id="fileName">Choose a video, or drop it here</strong>
+        <span id="fileHint">Use the finished edit. Anything changed after signing breaks the signature.</span>
+      </label>
+      <fieldset id="corners">
+        <legend>Where the code goes</legend>
+        <label><input type="radio" name="corner" value="tl"><span>Top left</span></label>
+        <label><input type="radio" name="corner" value="tr"><span>Top right</span></label>
+        <label><input type="radio" name="corner" value="bl"><span>Bottom left</span></label>
+        <label><input type="radio" name="corner" value="br"><span>Bottom right</span></label>
+      </fieldset>
+      <p class="hint">It covers about a third of a portrait video's width. YouTube Shorts puts its buttons over the bottom and right, so top left is safest there.</p>
+      <button type="button" id="measure" disabled>Read this video</button>
+      <dl id="facts" hidden></dl>
+      <ul id="warnings" hidden></ul>
+    </section>
+
+    <section id="sign" hidden>
+      <h2>2. Wallet</h2>
+      <div id="disconnected">
+        <p>Connect the wallet that holds your ENS name.</p>
+        <button type="button" id="connect">Connect with WalletConnect</button>
+      </div>
+      <div id="pair" hidden>
+        <img id="qr" alt="WalletConnect pairing code" width="280" height="280">
+        <div>
+          <p>In Rainbow, tap the scan button and point it at this code.</p>
+          <button type="button" class="quiet" id="copy">Copy link instead</button>
+          <button type="button" class="quiet" id="cancel">Cancel</button>
+        </div>
+      </div>
+      <div id="connected" hidden>
+        <p id="account"></p>
+        <label class="field">Sign as <input type="text" id="name" placeholder="No ENS name: address only" autocomplete="off" spellcheck="false"></label>
+        <button type="button" id="request">Sign this video</button>
+        <button type="button" class="quiet" id="disconnect">Use another wallet</button>
+        <div id="asked" hidden>
+          <p>Your wallet should show exactly this text:</p>
+          <pre id="text"></pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="done" hidden>
+      <h2 id="verdict"></h2>
+      <p id="path"></p>
+      <video id="preview" controls playsinline></video>
+      <button type="button" id="reveal">Show in Finder</button>
+      <button type="button" class="quiet" id="again">Sign another video</button>
+      <details><summary>What was checked</summary><ul id="checks"></ul></details>
+    </section>
+
+    <p id="status" role="status"></p>
+    <p id="error" role="alert"></p>
+  </main>
+</body>
+</html>

@@ -2,17 +2,21 @@
 // code's own box, and a fingerprint of the sound, so a code only fits the moment it was made for.
 //
 // Bytes: version 1 ‖ video id 8 ‖ index 2 ‖ total 2 ‖ segment ms 2 ‖ aspect 2 ‖ cols 1 ‖ rows 1 ‖ box col 1 ‖ box row 1 ‖
-//        inner link 8 ‖ inner first 4 ‖ inner count 1 ‖ motion 1 ‖ sound 11 ‖ picture (varies) ‖ key tag 4 ‖ signature 64
+//        inner link 8 ‖ inner first 4 ‖ inner count 1 ‖ motion 1 ‖ sound 11 ‖ picture (varies) ‖ tail 68
+// Tail, version 2 (each code signed by a P-256 key): key tag 4 ‖ signature 64
+// Tail, version 3 (one wallet signature for the whole video, see wallet.mjs): chunk count 1 ‖ chunk 67
 import { p256 } from "@noble/curves/nist.js";
 import { base45, unbase45, concat, fromHex, keyTag, lowS, toHex } from "./codec.mjs";
 import { DIFFS, HOPS } from "./sound.mjs";
 
-export const OUTER_PREFIX = "VP2:";
+const PREFIXES = { "VP2:": 2, "VP3:": 3 };
+export const isOuter = (text) => text.slice(0, 4) in PREFIXES;
 export const FPS = 30; // the rate at which thumbnails are averaged
 export const PER_SEGMENT = 10; // frames, so three codes a second
 export const FINE = 3; // fine cells along each side of a grid cell
 export const BOX = 3; // the code's box, in grid cells each way
-const VERSION = 2, HEAD = 35, SOUND = 11, TAIL = 68;
+const HEAD = 35, SOUND = 11, TAIL = 68;
+export const CHUNK = TAIL - 1; // bytes of a wallet endorsement per code
 const DOMAIN = new TextEncoder().encode("vestige.video.segment.v2");
 
 const uint = (v, size) => fromHex(BigInt(v).toString(16).padStart(size * 2, "0"));
@@ -125,42 +129,49 @@ export function unpackSound(b) {
 
 // ---- Code ----
 
-const body = (f) =>
-  concat(uint(VERSION, 1), f.video, uint(f.index, 2), uint(f.total, 2), uint(f.ms, 2), uint(f.aspect, 2), uint(f.cols, 1),
+export const outerBody = (f) =>
+  concat(uint(f.version, 1), f.video, uint(f.index, 2), uint(f.total, 2), uint(f.ms, 2), uint(f.aspect, 2), uint(f.cols, 1),
     uint(f.rows, 1), uint(f.boxCol, 1), uint(f.boxRow, 1), f.innerLink, uint(f.innerFirst, 4), uint(f.innerCount, 1),
     uint(f.motion, 1), f.sound, f.print);
 
 /** key: a WebCrypto P-256 private key; tag: keyTag() of its public key. */
 export async function signOuter(f, key, tag) {
-  const b = body(f);
+  const b = outerBody({ ...f, version: 2 });
   const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, concat(DOMAIN, b));
-  return OUTER_PREFIX + base45(concat(b, tag, lowS(new Uint8Array(sig))));
+  return "VP2:" + base45(concat(b, tag, lowS(new Uint8Array(sig))));
+}
+
+/** f.version must be 3. The chunk is part of a wallet endorsement covering every code's body. */
+export function walletOuter(f, chunk, chunks) {
+  const tail = new Uint8Array(CHUNK);
+  tail.set(chunk);
+  return "VP3:" + base45(concat(outerBody(f), uint(chunks, 1), tail));
 }
 
 export function decodeOuter(text) {
-  if (!text.startsWith(OUTER_PREFIX)) throw new Error("Not an outer code");
-  const b = unbase45(text.slice(OUTER_PREFIX.length));
-  if (b.length <= HEAD + SOUND + TAIL || b[0] !== VERSION) throw new Error("Unsupported outer code");
+  if (!isOuter(text)) throw new Error("Not an outer code");
+  const b = unbase45(text.slice(4)), version = PREFIXES[text.slice(0, 4)];
+  if (b.length <= HEAD + SOUND + TAIL || b[0] !== version) throw new Error("Unsupported outer code");
   let i = 1;
   const take = (n) => b.slice(i, (i += n));
   const f = {
-    video: take(8), index: num(take(2)), total: num(take(2)), ms: num(take(2)), aspect: num(take(2)), cols: num(take(1)),
+    version, video: take(8), index: num(take(2)), total: num(take(2)), ms: num(take(2)), aspect: num(take(2)), cols: num(take(1)),
     rows: num(take(1)), boxCol: num(take(1)), boxRow: num(take(1)), innerLink: take(8), innerFirst: num(take(4)),
     innerCount: num(take(1)), motion: num(take(1)),
   };
   f.sound = take(SOUND);
   f.print = take(b.length - i - TAIL);
-  f.keyTag = take(4);
-  f.signature = take(64);
+  if (version === 2) (f.keyTag = take(4)), (f.signature = take(64));
+  else (f.chunks = num(take(1))), (f.chunk = take(CHUNK));
   const n = f.cols * f.rows, plane = new Float32Array(Math.min(n, 400) * FINE ** 2);
   if (f.cols < 6 || f.rows < 6 || n > 400 || f.boxCol + BOX > f.cols || f.boxRow + BOX > f.rows || f.index >= f.total || !f.ms ||
     fingerprint({ y: plane, cb: plane, cr: plane }, f, f.index).length !== f.print.length) throw new Error("Malformed outer code");
   return f;
 }
 
-// The public key (x ‖ y) behind an outer code, or null.
+// The public key (x ‖ y) behind a version 2 code, or null.
 export async function outerKey(f) {
-  const digest = await sha256(concat(DOMAIN, body(f)));
+  const digest = await sha256(concat(DOMAIN, outerBody(f)));
   for (const bit of [0, 1]) {
     try {
       const key = p256.Signature.fromCompact(f.signature).addRecoveryBit(bit).recoverPublicKey(digest).toRawBytes(false).slice(1);

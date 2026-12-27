@@ -19,8 +19,13 @@ could be copied into another video. The outer code does that.
 ## Signing a finished video
 
 ```sh
-npm run stamp:video -- edited.mov signed.mp4        # needs ffmpeg; --corner br|bl|tr|tl
+npm run sign:video -- edited.mov        # needs ffmpeg; or start it without a file and drop one on the page
 ```
+
+Opens a page on http://localhost:8091. Connect a wallet over WalletConnect, approve one signature, and a signed copy is
+written next to the original (Downloads, for a dropped file) and checked. The video stays on the computer. The wallet
+signs a short text holding a hash of all the codes (`wallet.mjs`); the signature and the ENS name travel inside the codes.
+Contract wallets aren't supported.
 
 Adds a second code in a corner, changing three times a second. Each signs the video's id, its place (`i of N`), the filmed
 codes on show, and for its third of a second:
@@ -31,16 +36,17 @@ codes on show, and for its third of a second:
 
 The output is SDR H.264 without the original's metadata (location, phone model, dates).
 
-The signing key is a P-256 key at `~/.config/vestige/video-key.pem`, created on first use. It isn't encrypted: whoever
-copies that file can sign as you.
+Without a wallet, `npm run stamp:video -- edited.mov signed.mp4` signs with a P-256 key at `~/.config/vestige/video-key.pem`,
+created on first use. It isn't encrypted: whoever copies that file can sign as you.
 
 ## Checking a video
 
 ```sh
-npm run verify:video -- signed.mp4 --signer 0x…     # the author's public key, as stamp:video prints it
+npm run verify:video -- signed.mp4 --signer name.eth     # or a wallet address, or the key stamp:video prints
 ```
 
-VERIFIED means the outer codes are all present, signed by one key, and match the picture. Filmed codes are checked
+VERIFIED means the outer codes are all present, signed by one wallet or key, and match the picture. An ENS name must
+point to that wallet today; if it can't be looked up, that is a note. Filmed codes are checked
 against Monad testnet; cuts in them are shown as notes, since the author signed the edit.
 
 A changed volume passes. A file without its sound passes with a note. The limits come from re-encodes of one clip down to
@@ -51,6 +57,6 @@ What it doesn't catch:
 - Changes smaller or fainter than a fine cell shows (40 px in a 1080p video), and sound outside 200 to 3600 Hz.
 - A forgery built on purpose to match the signed thumbnails and sound signs. Both are public, so this is possible in
   principle; it hasn't been tried.
-- Without `--signer`, whose key it was.
+- For videos signed with a local key, whose key it was, unless you pass `--signer`.
 
 Clips, crops and videos embedded in another frame are not verified, even when honest.

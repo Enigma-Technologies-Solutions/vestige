@@ -2,6 +2,7 @@
 import { FPS, PER_SEGMENT, decodeOuter, innerLink, mismatch, outerKey, summarize, unpackSound } from "./outer.mjs";
 import { SILENT, disagreement, listen } from "./sound.mjs";
 import { toHex } from "./codec.mjs";
+import { readEndorsement } from "./wallet.mjs";
 
 // Honest re-encodes down to 360p measured at most about half of these.
 // Limits on how far a cell may lie outside its signed step (0 to 255 scale), on motion, and on sound.
@@ -16,8 +17,10 @@ const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
  * placed: whether the code sits where it says it does.
  * sound: mono samples at sound.mjs's RATE, or null if the file has no sound.
  * inner: the result of analyze(), or null if no filmed codes were read.
+ * signer: who must have signed: a P-256 public key (0x + 128 hex digits) or a wallet address, optional.
+ * resolveName: async (ENS name) => address or null; throws when it can't tell.
  */
-export async function analyzeOuter({ frames, grid, aspect, placed, sound, inner, signer }) {
+export async function analyzeOuter({ frames, grid, aspect, placed, sound, inner, signer, resolveName }) {
   // A frame whose code can't be read counts towards the segment around it, so blurring a code hides nothing.
   const first = frames.find((f) => f.text);
   const segments = [];
@@ -36,23 +39,23 @@ export async function analyzeOuter({ frames, grid, aspect, placed, sound, inner,
   await Promise.all(segments.map(async (s) => {
     try {
       s.code = decodeOuter(s.text);
-      s.key = await outerKey(s.code);
-      if (!s.key) s.problem = "signature doesn't match";
+      if (s.code.version === 2) s.key = await outerKey(s.code);
+      if (s.code.version === 2 && !s.key) s.problem = "signature doesn't match";
     } catch (e) {
       s.problem = e.message;
     }
   }));
   const good = segments.filter((s) => !s.problem), bad = segments.filter((s) => s.problem);
   check("picture signatures", good.length > 0 && !bad.length,
-    bad.length ? list(bad.map((s) => `at ${at(s)}: ${s.problem}`)) : `${good.length} segments, each signed`);
+    bad.length ? list(bad.map((s) => `at ${at(s)}: ${s.problem}`)) : good[0]?.code.version === 3 ? `${good.length} segments, covered by one wallet signature` : `${good.length} segments, each signed`);
   if (!good.length) return { ok: false, checks, segments, signer: null };
 
-  const head = good[0].code, key = toHex(good[0].key);
-  const oneKey = good.every((s) => same(s.key, good[0].key));
+  const head = good[0].code, byWallet = head.version === 3;
+  let key = byWallet ? null : toHex(good[0].key);
+  const oneKey = good.every((s) => s.code.version === head.version && (byWallet || same(s.key, good[0].key)));
   const constant = good.every(({ code: c }) => same(c.video, head.video) && same(c.innerLink, head.innerLink) &&
-    ["total", "aspect", "cols", "rows", "boxCol", "boxRow"].every((k) => c[k] === head[k]));
-  check("one video", oneKey && constant, oneKey && constant ? "one key and one video id" : "codes from different videos or signers");
-  if (signer) check("expected signer", oneKey && key === signer.toLowerCase(), key === signer.toLowerCase() ? "matches" : "a different key signed");
+    ["version", "total", "aspect", "cols", "rows", "boxCol", "boxRow"].every((k) => c[k] === head[k]));
+  check("one video", oneKey && constant, oneKey && constant ? byWallet ? "one video id" : "one key and one video id" : "codes from different videos or signers");
 
   const found = new Set(good.map((s) => s.code.index));
   const missing = Array.from({ length: Math.min(head.total, 65535) }, (_, i) => i).filter((i) => !found.has(i));
@@ -63,6 +66,33 @@ export async function analyzeOuter({ frames, grid, aspect, placed, sound, inner,
       : disorder.length ? `segments out of order at ${list(disorder.map(at))}`
         : timing.length ? `wrong length: ${list(timing.map((s) => `at ${at(s)}, ${(s.cells.length / FPS).toFixed(2)} s instead of ${(s.code.ms / 1000).toFixed(2)} s`))}`
           : `all ${head.total} segments, in order`);
+
+  // The wallet signed all the codes together, so its signature can only be checked with every one of them.
+  const notes = [];
+  let wallet = null;
+  if (byWallet) {
+    try {
+      if (!oneKey || !constant || missing.length || disorder.length || bad.length) throw new Error("can't be checked without every code, unaltered and in order");
+      wallet = await readEndorsement(good.map((s) => s.code));
+      key = wallet.address.toLowerCase();
+      check("wallet signature", true, `${wallet.address} signed at ${new Date(wallet.time * 1000).toISOString()} (their clock)`);
+    } catch (e) {
+      check("wallet signature", false, e.message);
+    }
+    if (wallet?.name) {
+      try {
+        const now = await resolveName(wallet.name);
+        wallet.confirmed = now?.toLowerCase() === key;
+        check("ENS name", wallet.confirmed, wallet.confirmed ? `${wallet.name} points to that wallet` : `${wallet.name} ${now ? "points to a different wallet, " + now : "points to no wallet"}`);
+      } catch {
+        notes.push({ id: "ENS name", ok: false, detail: `the wallet claims ${wallet.name}, but that couldn't be looked up` });
+      }
+    }
+  }
+  if (signer) {
+    const matches = oneKey && key === signer.toLowerCase();
+    check("expected signer", matches, matches ? "matches" : key ? `someone else signed: ${key}` : "no valid signature");
+  }
 
   const shape = Math.abs(aspect / (head.aspect / 10000) - 1) < 0.02;
   check("framing", shape && placed, shape && placed ? "same shape, code in its place" : "the picture was cropped, resized unevenly or placed inside another");
@@ -95,7 +125,6 @@ export async function analyzeOuter({ frames, grid, aspect, placed, sound, inner,
       : usable.length < good.length ? "codes disagree about the grid" : `all ${good.length} segments show what was signed`);
 
   // Sound: encoders shift it by a few hundredths of a second and may change the volume, both for the whole file.
-  const notes = [];
   const signed = good.map((s) => ({ s, ...unpackSound(s.code.sound) }));
   const audible = signed.filter((x) => x.level > SILENT);
   let heard = "none";
@@ -135,5 +164,5 @@ export async function analyzeOuter({ frames, grid, aspect, placed, sound, inner,
     filmed = "read";
   } else if (expectsInner) filmed = "unreadable";
 
-  return { ok: checks.every((c) => c.ok), checks, notes, segments, signer: oneKey ? key : null, video: toHex(head.video), filmed, sound: heard };
+  return { ok: checks.every((c) => c.ok), checks, notes, segments, signer: oneKey ? key : null, wallet, video: toHex(head.video), filmed, sound: heard };
 }

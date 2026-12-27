@@ -2,6 +2,7 @@
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { FetchRequest, JsonRpcProvider } from "ethers";
 import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
 import { NETWORK, fromHex } from "../examples/video-beacon/codec.mjs";
 import { RATE } from "../examples/video-beacon/sound.mjs";
@@ -110,3 +111,25 @@ export async function readSound(file, stream) {
     "-ac", "1", "-ar", String(RATE), "-f", "f32le", "-"]);
   return new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + (raw.length & ~3)));
 }
+
+// ENS on Ethereum mainnet, through the first public endpoint that answers.
+async function ens(ask) {
+  let error;
+  for (const url of ["https://ethereum-rpc.publicnode.com", "https://cloudflare-eth.com"]) {
+    const req = new FetchRequest(url);
+    req.timeout = 10000;
+    const provider = new JsonRpcProvider(req, 1, { staticNetwork: true });
+    try {
+      return await ask(provider);
+    } catch (e) {
+      error = e;
+    } finally {
+      provider.destroy();
+    }
+  }
+  throw new Error("ENS lookup failed: " + (error.shortMessage ?? error.message));
+}
+/** The address an ENS name points to, or null. */
+export const resolveName = (name) => ens((p) => p.resolveName(name));
+/** The main ENS name of an address, checked in both directions, or null. */
+export const lookupName = (address) => ens((p) => p.lookupAddress(address));
