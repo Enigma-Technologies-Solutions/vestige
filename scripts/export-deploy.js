@@ -4,10 +4,11 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-// VESTIGE_VERSION=2 exports VestigeV2 to web/deploy-bundle-v2.json; v1 keeps web/deploy-bundle.json.
-const V2 = process.env.VESTIGE_VERSION === "2";
-const CONTRACT = V2 ? "contracts/VestigeV2.sol:VestigeV2" : "contracts/Vestige.sol:Vestige";
-const OUT = path.join(__dirname, "..", "web", V2 ? "deploy-bundle-v2.json" : "deploy-bundle.json");
+// VESTIGE_VERSION=2 or 3 exports VestigeV<n> to web/deploy-bundle-v<n>.json; v1 keeps web/deploy-bundle.json.
+const V = process.env.VESTIGE_VERSION ?? "1";
+if (!["1", "2", "3"].includes(V)) throw new Error(`Unknown VESTIGE_VERSION ${V}`);
+const CONTRACT = V === "1" ? "contracts/Vestige.sol:Vestige" : `contracts/VestigeV${V}.sol:VestigeV${V}`;
+const OUT = path.join(__dirname, "..", "web", V === "1" ? "deploy-bundle.json" : `deploy-bundle-v${V}.json`);
 // Arachnid's deterministic-deployment-proxy: calldata is salt ‖ initcode, CREATE2 from the factory's address.
 const FACTORY = "0x4e59b44847b379578588920cA78FbF26c0B4956C";
 // Plain salt: anyone can reproduce the address, and redeploying it elsewhere can only ever place this exact code.

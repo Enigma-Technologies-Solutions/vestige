@@ -12,8 +12,8 @@ const { keccak256 } = require("ethers");
 const repo = join(__dirname, "..");
 const { existsSync } = require("node:fs");
 let failed = false;
-// Each contract is checked against its own record; VestigeV2's file appears once it is deployed.
-for (const [name, record] of [["Vestige", "verification.json"], ["VestigeV2", "verification-v2.json"]]) {
+// Each contract is checked against its own record; a file appears once its contract is deployed.
+for (const [name, record] of [["Vestige", "verification.json"], ["VestigeV2", "verification-v2.json"], ["VestigeV3", "verification-v3.json"]]) {
   if (!existsSync(join(repo, record))) {
     console.log(`${name}: no ${record} yet (not deployed), skipped.`);
     continue;

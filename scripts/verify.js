@@ -5,13 +5,14 @@ const fs = require("node:fs");
 const path = require("node:path");
 const hre = require("hardhat");
 
-// VESTIGE_VERSION=2 verifies VestigeV2 and records it in verification-v2.json.
-const V2 = process.env.VESTIGE_VERSION === "2";
-const CONTRACT = V2 ? "contracts/VestigeV2.sol:VestigeV2" : "contracts/Vestige.sol:Vestige";
+// VESTIGE_VERSION=2 or 3 verifies VestigeV<n> and records it in verification-v<n>.json.
+const V = process.env.VESTIGE_VERSION ?? "1";
+if (!["1", "2", "3"].includes(V)) throw new Error(`Unknown VESTIGE_VERSION ${V}`);
+const CONTRACT = V === "1" ? "contracts/Vestige.sol:Vestige" : `contracts/VestigeV${V}.sol:VestigeV${V}`;
 const NAME = CONTRACT.split(":")[1];
 const FACTORY = "0x4e59b44847b379578588920cA78FbF26c0B4956C";
 const SALT = "0x" + "00".repeat(32);
-const OUT = path.join(__dirname, "..", V2 ? "verification-v2.json" : "verification.json");
+const OUT = path.join(__dirname, "..", V === "1" ? "verification.json" : `verification-v${V}.json`);
 
 async function sourcifyStatus(chainId, address) {
   const res = await fetch(`${hre.config.sourcify.apiUrl}/v2/contract/${chainId}/${address}`);
