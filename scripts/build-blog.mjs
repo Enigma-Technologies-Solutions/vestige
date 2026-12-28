@@ -184,6 +184,7 @@ function shell({ title, description, body }) {
       <a href="/#modes">Modes</a>
       <a href="/#integrate">Integrate</a>
       <a href="/#deployments">Deployments</a>
+      <a href="/video/">Video</a>
       <a href="/blog/" aria-current="page">Blog</a>
     </div>
     <div class="nav__cta">
@@ -207,6 +208,7 @@ ${body}
       </div>
       <nav class="foot__links" aria-label="Footer">
         <a href="/lab/">Lab</a>
+        <a href="/video/">Video</a>
         <a href="/blog/">Blog</a>
         <a href="https://github.com/Enigma-Technologies-Solutions/vestige" rel="noopener">GitHub</a>
       </nav>

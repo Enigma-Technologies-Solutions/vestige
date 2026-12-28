@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video | Vestige</title>
+<meta name="description" content="Show when a video was filmed and who vouches for it, with signed QR codes that stay in the picture. Experimental.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/assets/fonts/Inter-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/Poppins-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<nav class="nav" aria-label="Primary">
+  <div class="wrap nav__inner">
+    <a class="wordmark" href="/" aria-label="Vestige home">VESTIGE<span class="wordmark__sq" aria-hidden="true"></span></a>
+    <div class="nav__links">
+      <a href="/#how">How it works</a>
+      <a href="/#modes">Modes</a>
+      <a href="/#integrate">Integrate</a>
+      <a href="/#deployments">Deployments</a>
+      <a href="/video/" aria-current="page">Video</a>
+      <a href="/blog/">Blog</a>
+    </div>
+    <div class="nav__cta">
+      <a class="btn btn--volt btn--sm" href="/lab/">Open the lab</a>
+    </div>
+  </div>
+</nav>
+
+<main id="main">
+
+<header class="hero" id="top">
+  <div class="wrap video-hero">
+    <div>
+      <p class="eyebrow">Video · experimental</p>
+      <h1>Vouch for a <em>video.</em></h1>
+      <p class="hero__sub">Signed QR codes in the picture show when it was filmed and whose wallet stands behind it. They stay with the video when a site re-encodes it.</p>
+      <div class="btn-row">
+        <a class="btn btn--volt" href="/video/beacon/">Open the beacon</a>
+        <a class="btn btn--ghost" href="#sign">Sign a video</a>
+      </div>
+    </div>
+    <figure class="card video-qr">
+      <img src="/video/beacon-qr.svg" alt="QR code for vestige.enigma.sh/video/beacon/" width="200" height="200">
+      <figcaption>Scan to open the beacon on the phone you'll film</figcaption>
+    </figure>
+  </div>
+</header>
+
+<section class="section" id="how">
+  <div class="wrap">
+    <div class="shead">
+      <div>
+        <p class="eyebrow">01 / How it works</p>
+        <h2 class="h2">One code in the shot, one added after</h2>
+      </div>
+      <p class="lede">The first says when the camera was running. The second covers the finished picture and sound, so the codes can't simply be copied onto another video.</p>
+    </div>
+    <ol class="land-steps">
+      <li class="card">
+        <span class="role" aria-hidden="true">1</span>
+        <h3>Film</h3>
+        <p>Keep a phone showing the <a class="link" href="/video/beacon/">beacon</a> in the shot, its code fully visible. About once a second it signs the latest Monad testnet block.</p>
+      </li>
+      <li class="card">
+        <span class="role" aria-hidden="true">2</span>
+        <h3>Sign</h3>
+        <p>Edit as you like, then sign once with your wallet. The signed copy carries a second code, in a corner, that changes three times a second.</p>
+      </li>
+      <li class="card">
+        <span class="role role--volt" aria-hidden="true">✓</span>
+        <h3>Check</h3>
+        <p>Anyone with the video file can compare it with its codes, look up the blocks, and see the wallet and ENS name that signed.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="section section--alt" id="sign">
+  <div class="wrap">
+    <div class="shead">
+      <div>
+        <p class="eyebrow">02 / Sign and check</p>
+        <h2 class="h2">On your computer, for now</h2>
+      </div>
+      <p class="lede">Signing and checking in the browser is still to come. Until then both run from the source code, with <a class="link" href="https://nodejs.org/" rel="noopener">Node.js</a> and <a class="link" href="https://ffmpeg.org/" rel="noopener">ffmpeg</a> installed. The video stays on your computer.</p>
+    </div>
+    <article class="win video-setup">
+      <div class="win__bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="win__title">Set up once</span></div>
+<pre class="land-code"><code>git clone https://github.com/Enigma-Technologies-Solutions/vestige.git
+cd vestige
+npm ci</code></pre>
+    </article>
+    <div class="duo">
+      <article class="win">
+        <div class="win__bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="win__title">Sign</span></div>
+<pre class="land-code"><code>npm run sign:video -- video.mov
+
+<span class="c"># Opens a page that connects your wallet over
+# WalletConnect and asks for one signature.
+# No transaction, no gas.</span></code></pre>
+      </article>
+      <article class="win">
+        <div class="win__bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="win__title">Check</span></div>
+<pre class="land-code"><code>npm run verify:video -- video.mp4 --signer name.eth
+
+<span class="c"># Leave out --signer to see who signed.
+# For a video on a site, download it first.</span></code></pre>
+      </article>
+    </div>
+    <p class="land-more"><a class="link" href="https://github.com/Enigma-Technologies-Solutions/vestige/tree/main/examples/video-beacon#readme" rel="noopener">What the codes contain, and what each check covers ↗</a></p>
+  </div>
+</section>
+
+<section class="section" id="proves">
+  <div class="wrap">
+    <div class="shead">
+      <div>
+        <p class="eyebrow">03 / Limits</p>
+        <h2 class="h2">What a verified video tells you</h2>
+      </div>
+      <p class="lede">This is an experiment. The limits for a match come from tests on one clip, and the code format may still change.</p>
+    </div>
+    <div class="duo">
+      <div class="card land-claims">
+        <h3>Shows</h3>
+        <ul>
+          <li><b>Who vouches for it.</b> The wallet that signed, and its ENS name if that name points to it.</li>
+          <li><b>That it matches what they signed.</b> Visible changes to the picture, the sound or the order make the check fail.</li>
+          <li><b>When the beacon was filmed.</b> No earlier than the blocks in its codes. The exact time comes from the phone's clock.</li>
+        </ul>
+      </div>
+      <div class="card land-claims land-claims--not">
+        <h3>Does not show</h3>
+        <ul>
+          <li><b>That the scene is real.</b> It says who stands behind the video, not how the video was made.</li>
+          <li><b>Very small or faint changes.</b> The codes hold a coarse picture, not every pixel.</li>
+          <li><b>Anything about part of it.</b> Clips, crops and videos inside another frame fail the check, even honest ones.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot__top">
+      <div>
+        <a class="wordmark" href="/">VESTIGE<span class="wordmark__sq" aria-hidden="true"></span></a>
+        <p class="foot__blurb">On-chain proof that two P-256 keys co-signed a recent block. Live on Ethereum, Base and Monad at one address.</p>
+      </div>
+      <nav class="foot__links" aria-label="Footer">
+        <a href="/lab/">Lab</a>
+        <a href="/video/">Video</a>
+        <a href="/blog/">Blog</a>
+        <a href="https://etherscan.io/address/0xc5b8A9e7175c102d51116249F121A65079224b6f#code" rel="noopener">Etherscan</a>
+        <a href="https://github.com/Enigma-Technologies-Solutions/vestige" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+    <div class="foot__bar">
+      <span class="ets" aria-hidden="true">ETS</span>
+      <span>© 2026 Enigma Technologies Solutions</span>
+      <span class="foot__bar-sp">Vestige · v1.0.0</span>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

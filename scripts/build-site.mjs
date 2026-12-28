@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Builds dist/: the public, static site. Landing page at /, the lab at /lab/, the blog at /blog/,
-// the phone page for filmed codes at /video/beacon/.
+// videos at /video/, with the phone page for filmed codes at /video/beacon/.
 // An allowlist, not a copy of web/: the deploy page and the local node's deployment.json stay out, and there is no
 // /relay (that lives in scripts/serve.js, which a static host never runs). The hosted lab works on public testnets
 // and has visitors pay for cosign() from their own wallet (browser or WalletConnect).
@@ -25,6 +25,7 @@ const FILES = [
   ['assets', join(WEB, 'assets')],
   ['lab', join(WEB, 'lab')],
   ['blog', join(WEB, 'blog')],
+  ['video', join(WEB, 'video')],
   ['video/beacon/index.html', join(BEACON, 'index.html')],
   ['video/beacon/style.css', join(BEACON, 'style.css')],
   ['video/beacon/app.mjs', join(BEACON, 'app.mjs')],

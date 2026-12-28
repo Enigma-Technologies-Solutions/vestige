@@ -16,6 +16,8 @@ label span { display: grid; place-items: center; min-height: 48px; border: 1px s
 input:checked + span { background: #fff; color: var(--ink); border-color: #fff; font-weight: 600; }
 input:focus-visible + span, button:focus-visible { outline: 3px solid var(--volt); outline-offset: 2px; }
 .hint { color: var(--muted); font-size: 15px; }
+.hint a { display: block; width: fit-content; margin-top: 4px; padding: 8px 0; color: #fff; }
+.hint a:focus-visible { outline: 3px solid var(--volt); outline-offset: 2px; }
 button { min-height: 52px; border: 0; border-radius: 8px; font: 600 17px Inter, system-ui, sans-serif; cursor: pointer; }
 #start { background: var(--volt); color: var(--ink); }
 #error { color: #FF9A87; }

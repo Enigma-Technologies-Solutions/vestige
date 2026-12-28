@@ -539,3 +539,11 @@ details.payload .trace { margin-top: 10px; }
 
 .land-cta .wrap { display: grid; gap: 18px; justify-items: start; }
 .land-cta .h2 { max-width: 20ch; }
+
+/* ---- video page ---- */
+.video-hero { display: grid; gap: 40px 64px; align-items: center; }
+@media (min-width: 900px) { .video-hero { grid-template-columns: minmax(0, 1fr) auto; } }
+.video-qr { display: none; margin: 0; padding: 20px; width: 240px; font-size: 14px; color: var(--ink-2); text-align: center; }
+.video-qr img { display: block; width: 100%; height: auto; margin-bottom: 8px; }
+@media (min-width: 900px) { .video-qr { display: block; } } /* a phone can't scan itself: it has the button */
+.video-setup { margin-bottom: 16px; }
