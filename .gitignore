@@ -9,6 +9,7 @@ web/deployment.json
 web/contract-source.json
 web/deploy-bundle.json
 web/deploy-bundle-v2.json
+web/deploy-bundle-v3.json
 web/vendor/
 
 # Blog draft previews (docs/blog.md)

@@ -7,9 +7,10 @@ const short = h => h ? h.slice(0, 10) + '…' + h.slice(-6) : '—';
 const word = n => ethers.zeroPadValue(ethers.toBeHex(n), 32);
 
 const PARAMS = new URLSearchParams(location.search);
-// ?v=2 deploys VestigeV2 from /deploy-bundle-v2.json (npm run deploy:build:v2); default is Vestige v1.
-const BUNDLE = PARAMS.get('v') === '2' ? '/deploy-bundle-v2.json' : '/deploy-bundle.json';
-let NAME = PARAMS.get('v') === '2' ? 'VestigeV2' : 'Vestige';
+// ?v=2 or ?v=3 deploys that version from /deploy-bundle-v<n>.json (npm run deploy:build:v<n>); default is Vestige v1.
+const V = ['2', '3'].includes(PARAMS.get('v')) ? PARAMS.get('v') : '';
+const BUNDLE = V ? `/deploy-bundle-v${V}.json` : '/deploy-bundle.json';
+let NAME = V ? 'VestigeV' + V : 'Vestige';
 const CHAINS = [
   { id: 11155111, name: 'Sepolia', rpc: 'https://ethereum-sepolia-rpc.publicnode.com', explorer: 'https://sepolia.etherscan.io', native: 'ETH', testnet: true },
   { id: 84532, name: 'Base Sepolia', rpc: 'https://sepolia.base.org', explorer: 'https://sepolia.basescan.org', native: 'ETH', testnet: true },

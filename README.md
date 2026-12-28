@@ -63,7 +63,7 @@ on every chain. User verification is always required (`REQUIRE_USER_VERIFICATION
   (`0x0000F90827F1C53a10cb7A02335B175320002935`). On a chain without it they fail `BlockHashUnavailable`.
   8191 blocks is about 27 h on Ethereum, 4.5 h on a 2 s L2 and 41 min on Monad.
 
-## Contract: `contracts/VestigeV2.sol` (not deployed yet)
+## Contract: `contracts/VestigeV2.sol`
 
 A second contract next to v1, which stays deployed and unchanged (`npm run check:bytecode` still matches every
 deployment). It adds what two programs need to prove they did something together:
@@ -89,6 +89,38 @@ keys and block can record different payloads. A `P256` signature proves possessi
 
 Gas per `cosign` on Hardhat: about 76k (P256 + P256), 88k (mixed), 100k (WebAuthn + WebAuthn) with the P-256
 precompile; about 550k to 580k with the Solidity fallback.
+
+## Contract: `contracts/VestigeV3.sol` (testnets only, not independently reviewed)
+
+V2 plus blockchain wallets. Either party may be any of four kinds, in any combination:
+
+| Kind | `key` | What it signs | `signature` |
+|---|---|---|---|
+| `P256` (0) | P-256 point | the message bytes, as in V2 | `r ‖ s`, low-s |
+| `WebAuthn` (1) | P-256 point | sha256(message) as the challenge, user verification required | encoded `WebAuthnAuth` |
+| `Secp256k1` (2) | `x = address`, `y = 0` | EIP-712 typed data | `r ‖ s ‖ v`, 65 bytes, low-s, `v` 27 or 28 |
+| `ERC1271` (3) | `x = address`, `y = 0` | EIP-712 typed data | whatever the wallet contract expects |
+
+Wallets sign typed data under the domain `{ name: "Vestige", version: "3", chainId, verifyingContract }`:
+
+```
+Statement(uint256 blockNumber,bytes32 blockHash,uint256 maxAge,bytes32 payload)
+Cosign(uint256 blockNumber,bytes32 blockHash,uint256 maxAge,bytes32 payload,bytes32 signerX,bytes32 signerY)
+```
+
+`signerX`, `signerY` are the signer's `key`. `P256` and `WebAuthn` parties sign V2's encodings under the tags
+`vestige.statement.v4` and `vestige.cosign.v3`. `cosignId` always uses the sha256 statement digest.
+
+- **An `ERC1271` party is worth as much as its contract.** The contract decides what a valid signature is when
+  `cosign()` runs. One that accepts anything can "sign" without anyone acting, so check what the address is before
+  relying on it. The kind in the event tells you which rows need that.
+- A smart wallet can change owners, so a signature valid now may fail later. Rows already recorded stay.
+- An account with EIP-7702 code can be valid as either wallet kind; the record is the same, and the submitter picks the
+  kind the event shows.
+- Wallets that are not deployed yet (ERC-6492) are not supported.
+
+Gas per `cosign` on Hardhat with the P-256 precompile: 68k (two `Secp256k1`) to 101k (two `WebAuthn`). `ERC1271` adds
+whatever the wallet's own check costs.
 
 ## Client requirements
 
