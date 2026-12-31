@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Builds dist/: the public, static site. Landing page at /, the lab at /lab/, the blog at /blog/,
-// the phone page for filmed codes at /video/beacon/.
+// videos at /video/, with the phone page for filmed codes at /video/beacon/.
 // An allowlist, not a copy of web/: the deploy page and the local node's deployment.json stay out, and there is no
 // /relay (that lives in scripts/serve.js, which a static host never runs). The hosted lab works on public testnets
 // and has visitors pay for cosign() from their own wallet (browser or WalletConnect).
@@ -25,6 +25,7 @@ const FILES = [
   ['assets', join(WEB, 'assets')],
   ['lab', join(WEB, 'lab')],
   ['blog', join(WEB, 'blog')],
+  ['video', join(WEB, 'video')],
   ['video/beacon/index.html', join(BEACON, 'index.html')],
   ['video/beacon/style.css', join(BEACON, 'style.css')],
   ['video/beacon/app.mjs', join(BEACON, 'app.mjs')],
@@ -37,6 +38,10 @@ const FILES = [
   // WalletConnect for the lab's payer, loaded only when a visitor asks for it. Built by scripts/build-wallet.js.
   ['vendor/wallet.js', join(WEB, 'vendor', 'wallet.js')],
   ['vendor/wallet.js.LEGAL.txt', join(WEB, 'vendor', 'wallet.js.LEGAL.txt')],
+  // The video page's worker and QR reader. Built by scripts/build-video.mjs.
+  ['vendor/video-worker.js', join(WEB, 'vendor', 'video-worker.js')],
+  ['vendor/video-worker.js.LEGAL.txt', join(WEB, 'vendor', 'video-worker.js.LEGAL.txt')],
+  ['vendor/zxing_reader.wasm', join(WEB, 'vendor', 'zxing_reader.wasm')],
 ];
 
 // Headers for hosts that read a _headers file (Cloudflare Pages, Netlify). The pages carry their CSP in a meta tag;

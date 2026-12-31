@@ -1,11 +1,12 @@
-// Reading video frames through ffmpeg, and QR codes through ZXing. Shared by stamp-video and verify-video.
+// Reading video frames and sound through ffmpeg, for the command-line tools.
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { FetchRequest, JsonRpcProvider } from "ethers";
-import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
-import { NETWORK, fromHex } from "../examples/video-beacon/codec.mjs";
+import { prepareZXingModule } from "zxing-wasm/reader";
 import { RATE } from "../examples/video-beacon/sound.mjs";
+
+export { getBlock, lookupName, resolveName } from "../examples/video-beacon/chain.mjs";
+export { readQR } from "../examples/video-beacon/qr.mjs";
 
 // The package's default is to download its WebAssembly from a CDN; use the installed copy.
 const wasm = readFileSync(createRequire(import.meta.url).resolve("zxing-wasm/reader/zxing_reader.wasm"));
@@ -61,48 +62,8 @@ export async function* rawFrames(file, filter, format, bytes) {
   if ((await closed) !== 0) throw new Error("ffmpeg couldn't read the video");
 }
 
-/** QR codes in a greyscale image: [{ text, position }]. */
-export async function readQR(grey, width, height) {
-  const data = new Uint8ClampedArray(width * height * 4);
-  for (let i = 0; i < grey.length; i++) data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = grey[i], (data[i * 4 + 3] = 255);
-  const found = await readBarcodes({ data, width, height }, { formats: ["QRCode"], tryHarder: true, maxNumberOfSymbols: 8 });
-  return found.filter((r) => r.isValid);
-}
-
-async function rpc(method, params) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      const res = await fetch(NETWORK.rpc, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      const { result, error } = await res.json();
-      if (error) throw new Error(error.message);
-      return result;
-    } catch (e) {
-      if (attempt === 6) throw new Error("Monad RPC: " + e.message);
-      await new Promise((r) => setTimeout(r, 300 * 2 ** attempt * (1 + Math.random())));
-    }
-  }
-}
-
-// At most 5 requests in flight: the public RPC limits bursts.
-let active = 0;
-const waiting = [];
-export async function getBlock(n) {
-  if (active >= 5) await new Promise((r) => waiting.push(r));
-  else active++;
-  try {
-    const b = await rpc("eth_getBlockByNumber", ["0x" + n.toString(16), false]);
-    return b && { hash: fromHex(b.hash), timestamp: Number(b.timestamp) };
-  } finally {
-    if (waiting.length) waiting.shift()();
-    else active--;
-  }
-}
+/** Filter that shrinks frames to a w x h thumbnail. To RGB first: in one step, ffmpeg smears strong colours across cells. */
+export const thumbnail = (w, h) => `scale=flags=accurate_rnd+full_chroma_int,format=gbrp,scale=${w}:${h}:flags=area`;
 
 /** The sound as mono samples on the video's timeline, or null if the stream index is null. */
 export async function readSound(file, stream) {
@@ -111,25 +72,3 @@ export async function readSound(file, stream) {
     "-ac", "1", "-ar", String(RATE), "-f", "f32le", "-"]);
   return new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + (raw.length & ~3)));
 }
-
-// ENS on Ethereum mainnet, through the first public endpoint that answers.
-async function ens(ask) {
-  let error;
-  for (const url of ["https://ethereum-rpc.publicnode.com", "https://cloudflare-eth.com"]) {
-    const req = new FetchRequest(url);
-    req.timeout = 10000;
-    const provider = new JsonRpcProvider(req, 1, { staticNetwork: true });
-    try {
-      return await ask(provider);
-    } catch (e) {
-      error = e;
-    } finally {
-      provider.destroy();
-    }
-  }
-  throw new Error("ENS lookup failed: " + (error.shortMessage ?? error.message));
-}
-/** The address an ENS name points to, or null. */
-export const resolveName = (name) => ens((p) => p.resolveName(name));
-/** The main ENS name of an address, checked in both directions, or null. */
-export const lookupName = (address) => ens((p) => p.lookupAddress(address));
