@@ -546,4 +546,46 @@ details.payload .trace { margin-top: 10px; }
 .video-qr { display: none; margin: 0; padding: 20px; width: 240px; font-size: 14px; color: var(--ink-2); text-align: center; }
 .video-qr img { display: block; width: 100%; height: auto; margin-bottom: 8px; }
 @media (min-width: 900px) { .video-qr { display: block; } } /* a phone can't scan itself: it has the button */
-.video-setup { margin-bottom: 16px; }
+.vapp { display: grid; gap: 24px; max-width: 760px; padding: clamp(18px, 3vw, 32px); }
+.vapp [hidden] { display: none; }
+.vstep { display: grid; gap: 14px; justify-items: start; min-width: 0; }
+.vstep--line { border-top: 1px solid var(--line); padding-top: 24px; }
+.vapp h3 { font-size: 22px; overflow-wrap: anywhere; }
+.vapp h3:focus { outline: none; }
+.vapp__bad, .vlist .bad, .vapp h3.bad { color: var(--bad); }
+.vapp__bad:empty { display: none; }
+.vhint, .vdrop span { font-size: 14px; color: var(--ink-3); }
+.vwrap { overflow-wrap: anywhere; }
+.vtabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--card-2); }
+.vtabs button { min-height: 44px; border: 0; border-radius: 9px; background: none; color: var(--ink-2); font: 600 15px Inter, system-ui, sans-serif; cursor: pointer; }
+.vtabs button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(10, 10, 9, .14); }
+.vtabs button:disabled { cursor: default; }
+.vdrop { position: relative; display: grid; gap: 4px; padding: 32px 20px; border: 1.5px dashed var(--ink-3); border-radius: var(--r); text-align: center; overflow-wrap: anywhere; }
+.vdrop.over { background: var(--volt-a12); }
+.vdrop input, .vcorners input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.vdrop:focus-within, .vcorners input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+.vcorners { width: 100%; margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+@media (max-width: 560px) { .vcorners { grid-template-columns: 1fr 1fr; } }
+.vcorners legend { padding: 0 0 8px; font-weight: 600; }
+.vcorners label { position: relative; }
+.vcorners span { display: grid; place-items: center; min-height: 44px; border: 1px solid var(--line-2); border-radius: 8px; font-size: 14px; }
+.vcorners input:checked + span { background: var(--ink); border-color: var(--ink); color: var(--bg); font-weight: 600; }
+.vfield { display: grid; gap: 6px; width: 100%; font-weight: 600; }
+.vfield input { min-height: 46px; width: 100%; padding: 0 12px; border: 1px solid var(--ink-3); border-radius: 8px; background: var(--card); color: var(--ink); font: 16px Inter, system-ui, sans-serif; }
+.vfacts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 20px; margin: 0; font-size: 15px; }
+.vfacts dt { color: var(--ink-3); }
+.vfacts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.vpair { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
+.vpair > img { border: 1px solid var(--line); border-radius: 8px; image-rendering: pixelated; }
+.vpair > div { flex: 1; min-width: 220px; }
+.vtext { margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-2); font: 12.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.vprogress { display: grid; gap: 8px; }
+.vprogress progress { width: 100%; height: 8px; appearance: none; border: 0; border-radius: 4px; overflow: hidden; background: var(--card-2); }
+.vprogress progress::-webkit-progress-bar { background: var(--card-2); }
+.vprogress progress::-webkit-progress-value { background: var(--ink); }
+.vprogress progress::-moz-progress-bar { background: var(--ink); }
+.vapp video { width: 100%; max-height: 60vh; border-radius: 8px; background: #000; }
+.vapp details { width: 100%; }
+.vapp summary { cursor: pointer; font-weight: 600; }
+.vlist { display: grid; gap: 6px; margin: 10px 0 0; font-size: 14.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+.btn[aria-disabled="true"] { opacity: .45; pointer-events: none; }

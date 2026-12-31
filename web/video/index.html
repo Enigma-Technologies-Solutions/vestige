@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Video | Vestige</title>
 <meta name="description" content="Show when a video was filmed and who vouches for it, with signed QR codes that stay in the picture. Experimental.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; media-src blob:; connect-src 'self' wss://relay.walletconnect.org wss://relay.walletconnect.com https://*.walletconnect.org https://*.walletconnect.com; frame-src https://verify.walletconnect.org https://verify.walletconnect.com; form-action 'none'; base-uri 'none'">
+<script src="/video/app.js" defer></script>
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
@@ -43,7 +44,7 @@
       <p class="hero__sub">Signed QR codes in the picture show when it was filmed and whose wallet stands behind it. They stay with the video when a site re-encodes it.</p>
       <div class="btn-row">
         <a class="btn btn--volt" href="/video/beacon/">Open the beacon</a>
-        <a class="btn btn--ghost" href="#sign">Sign a video</a>
+        <a class="btn btn--ghost" href="#app">Sign or check a video</a>
       </div>
     </div>
     <figure class="card video-qr">
@@ -53,11 +54,104 @@
   </div>
 </header>
 
+<section class="section section--alt" id="app">
+  <div class="wrap">
+    <div class="shead">
+      <div>
+        <p class="eyebrow">01 / Sign or check</p>
+        <h2 class="h2">Your video stays on your device</h2>
+      </div>
+      <p class="lede">Your browser does the work, so nothing is uploaded. Works best in Chrome on a computer, with videos up to 3 minutes.</p>
+    </div>
+
+    <div class="card vapp">
+      <noscript><p>This tool needs JavaScript.</p></noscript>
+      <p class="vapp__bad" id="unsupported" hidden>This browser can't process video on its own. Open this page in a current version of Chrome or Safari on a computer.</p>
+      <div class="vtabs" role="group" aria-label="What to do">
+        <button type="button" id="tabSign" aria-pressed="true">Sign a video</button>
+        <button type="button" id="tabCheck" aria-pressed="false">Check a video</button>
+      </div>
+
+      <label class="vdrop" id="drop">
+        <input type="file" id="file" accept="video/*,.mov,.mp4,.m4v,.webm,.mkv">
+        <strong id="fileName">Choose a video, or drop it here</strong>
+        <span id="fileHint"></span>
+      </label>
+
+      <div class="vstep" id="signOptions">
+        <fieldset class="vcorners" id="corners">
+          <legend>Where the code goes</legend>
+          <label><input type="radio" name="corner" value="tl" checked><span>Top left</span></label>
+          <label><input type="radio" name="corner" value="tr"><span>Top right</span></label>
+          <label><input type="radio" name="corner" value="bl"><span>Bottom left</span></label>
+          <label><input type="radio" name="corner" value="br"><span>Bottom right</span></label>
+        </fieldset>
+        <p class="vhint">The code covers a third of an upright video's width. YouTube Shorts puts its own buttons over the bottom and right, so top left is safest there.</p>
+        <button type="button" class="btn btn--volt" id="measure" disabled>Read this video</button>
+      </div>
+
+      <div class="vstep" id="checkOptions" hidden>
+        <label class="vfield">Expected signer (optional) <input type="text" id="signer" placeholder="name.eth or 0x…" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <button type="button" class="btn btn--volt" id="check" disabled>Check this video</button>
+      </div>
+
+      <dl class="vfacts" id="facts" hidden></dl>
+      <ul class="vlist" id="warnings" hidden></ul>
+
+      <div class="vstep vstep--line" id="wallet" hidden>
+        <h3>Your wallet</h3>
+        <div class="vstep" id="disconnected">
+          <p>Connect the wallet that holds your ENS name.</p>
+          <button type="button" class="btn btn--volt" id="connect">Connect with WalletConnect</button>
+        </div>
+        <div class="vpair" id="pair" hidden>
+          <img id="qr" alt="WalletConnect pairing code" width="260" height="260">
+          <div class="vstep">
+            <p>Scan this with your wallet, such as Rainbow.</p>
+            <p class="vhint">If your wallet shows nothing after a few seconds, cancel and connect again.</p>
+            <div class="btn-row">
+              <a class="btn btn--ghost" id="openWallet" href="#wallet">Open wallet on this device</a>
+              <button type="button" class="btn btn--ghost" id="copy">Copy link</button>
+              <button type="button" class="btn btn--ghost" id="cancel">Cancel</button>
+            </div>
+          </div>
+        </div>
+        <div class="vstep" id="connected" hidden>
+          <p class="vwrap" id="account"></p>
+          <label class="vfield">Sign as <input type="text" id="name" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          <div class="btn-row">
+            <button type="button" class="btn btn--volt" id="request">Sign this video</button>
+            <button type="button" class="btn btn--ghost" id="disconnect">Use another wallet</button>
+          </div>
+          <div class="vstep" id="asked" hidden>
+            <p>Your wallet should show exactly this text. It's a signature only: no transaction, no gas.</p>
+            <pre class="vtext" id="text"></pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="vprogress" id="working" hidden>
+        <p id="stage" role="status"></p>
+        <progress id="bar" max="1" value="0" aria-labelledby="stage"></progress>
+      </div>
+      <p class="vapp__bad" id="error" role="alert"></p>
+
+      <div class="vstep vstep--line" id="result" hidden>
+        <h3 id="verdict" tabindex="-1"></h3>
+        <p class="vwrap" id="summary"></p>
+        <video id="preview" controls playsinline hidden></video>
+        <div class="btn-row"><a class="btn btn--volt" id="download" hidden>Download the signed video</a></div>
+        <details><summary>What was checked</summary><ul class="vlist" id="checks"></ul></details>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section class="section" id="how">
   <div class="wrap">
     <div class="shead">
       <div>
-        <p class="eyebrow">01 / How it works</p>
+        <p class="eyebrow">02 / How it works</p>
         <h2 class="h2">One code in the shot, one added after</h2>
       </div>
       <p class="lede">The first says when the camera was running. The second covers the finished picture and sound, so the codes can't simply be copied onto another video.</p>
@@ -76,45 +170,9 @@
       <li class="card">
         <span class="role role--volt" aria-hidden="true">✓</span>
         <h3>Check</h3>
-        <p>Anyone with the video file can compare it with its codes, look up the blocks, and see the wallet and ENS name that signed.</p>
+        <p>Anyone with the video file can check it here: the picture and sound against the codes, the blocks, and the wallet and ENS name that signed.</p>
       </li>
     </ol>
-  </div>
-</section>
-
-<section class="section section--alt" id="sign">
-  <div class="wrap">
-    <div class="shead">
-      <div>
-        <p class="eyebrow">02 / Sign and check</p>
-        <h2 class="h2">On your computer, for now</h2>
-      </div>
-      <p class="lede">Signing and checking in the browser is still to come. Until then both run from the source code, with <a class="link" href="https://nodejs.org/" rel="noopener">Node.js</a> and <a class="link" href="https://ffmpeg.org/" rel="noopener">ffmpeg</a> installed. The video stays on your computer.</p>
-    </div>
-    <article class="win video-setup">
-      <div class="win__bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="win__title">Set up once</span></div>
-<pre class="land-code"><code>git clone https://github.com/Enigma-Technologies-Solutions/vestige.git
-cd vestige
-npm ci</code></pre>
-    </article>
-    <div class="duo">
-      <article class="win">
-        <div class="win__bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="win__title">Sign</span></div>
-<pre class="land-code"><code>npm run sign:video -- video.mov
-
-<span class="c"># Opens a page that connects your wallet over
-# WalletConnect and asks for one signature.
-# No transaction, no gas.</span></code></pre>
-      </article>
-      <article class="win">
-        <div class="win__bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="win__title">Check</span></div>
-<pre class="land-code"><code>npm run verify:video -- video.mp4 --signer name.eth
-
-<span class="c"># Leave out --signer to see who signed.
-# For a video on a site, download it first.</span></code></pre>
-      </article>
-    </div>
-    <p class="land-more"><a class="link" href="https://github.com/Enigma-Technologies-Solutions/vestige/tree/main/examples/video-beacon#readme" rel="noopener">What the codes contain, and what each check covers ↗</a></p>
   </div>
 </section>
 
@@ -145,6 +203,28 @@ npm ci</code></pre>
         </ul>
       </div>
     </div>
+  </div>
+</section>
+
+<section class="section section--alt" id="cli">
+  <div class="wrap">
+    <div class="shead">
+      <div>
+        <p class="eyebrow">04 / Command line</p>
+        <h2 class="h2">For longer videos, or your own tools</h2>
+      </div>
+      <p class="lede">The same signing and checking, from source. You need <a class="link" href="https://nodejs.org/" rel="noopener">Node.js</a> and <a class="link" href="https://ffmpeg.org/" rel="noopener">ffmpeg</a>.</p>
+    </div>
+    <article class="win">
+      <div class="win__bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="win__title">Terminal</span></div>
+<pre class="land-code"><code>git clone https://github.com/Enigma-Technologies-Solutions/vestige.git
+cd vestige
+npm ci
+
+npm run sign:video -- video.mov
+npm run verify:video -- video.mp4 --signer name.eth</code></pre>
+    </article>
+    <p class="land-more"><a class="link" href="https://github.com/Enigma-Technologies-Solutions/vestige/tree/main/examples/video-beacon#readme" rel="noopener">What the codes contain, and what each check covers ↗</a></p>
   </div>
 </section>
 

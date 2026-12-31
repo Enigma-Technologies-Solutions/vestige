@@ -7,8 +7,9 @@ import { parseArgs } from "node:util";
 import { analyze } from "../examples/video-beacon/analyze.mjs";
 import { analyzeOuter } from "../examples/video-beacon/analyze-outer.mjs";
 import { PREFIX } from "../examples/video-beacon/codec.mjs";
-import { BOX, FINE, FPS, decodeOuter, isOuter, toCells } from "../examples/video-beacon/outer.mjs";
-import { getBlock, probe, rawFrames, readQR, readSound, resolveName } from "./video-io.mjs";
+import { FINE, FPS, isOuter, toCells } from "../examples/video-beacon/outer.mjs";
+import { judge, locate } from "../examples/video-beacon/report.mjs";
+import { getBlock, probe, rawFrames, readQR, readSound, resolveName, thumbnail } from "./video-io.mjs";
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -46,13 +47,9 @@ async function readCodes() {
 
 // Pass 2, only when there are outer codes: each frame's thumbnail, and the code in the signed box at that moment.
 async function readPicture(outer) {
-  const code = outer.map((r) => { try { return { r, g: decodeOuter(r.text) }; } catch { return null; } }).find(Boolean);
-  if (!code) return null;
-  const { r, g } = code, even = (n) => Math.floor(n / 2) * 2;
-  const x = even((g.boxCol * W) / g.cols), y = even((g.boxRow * H) / g.rows), w = even((BOX * W) / g.cols), h = even((BOX * H) / g.rows);
-  const p = Object.values(r.position).filter((q) => typeof q === "object"), mid = (k) => p.reduce((s, q) => s + q[k], 0) / p.length;
-  const across = Math.max(...p.map((q) => q.x)) - Math.min(...p.map((q) => q.x));
-  const placed = Math.abs(mid("x") - x - w / 2) < W * 0.02 && Math.abs(mid("y") - y - h / 2) < H * 0.02 && across > w * 0.6 && across < w;
+  const place = locate(outer, W, H);
+  if (!place) return null;
+  const { grid: g, box: { x, y, w, h }, placed } = place;
   const texts = [], cells = [];
   let sound = null;
   await Promise.all([
@@ -62,7 +59,7 @@ async function readPicture(outer) {
         texts.push((await readQR(f, w * 2, h * 2)).find((q) => isOuter(q.text))?.text ?? null);
     })(),
     (async () => {
-      for await (const f of rawFrames(file, `fps=${FPS},scale=${g.cols * FINE}:${g.rows * FINE}:flags=area`, "rgb24", g.cols * g.rows * FINE ** 2 * 3)) cells.push(toCells(f));
+      for await (const f of rawFrames(file, `fps=${FPS},${thumbnail(g.cols * FINE, g.rows * FINE)}`, "rgb24", g.cols * g.rows * FINE ** 2 * 3)) cells.push(toCells(f));
     })(),
   ]);
   return { frames: cells.map((c, i) => ({ cells: c, text: texts[i] ?? null })), grid: g, aspect: W / H, placed, sound };
@@ -78,11 +75,7 @@ try {
   fail(e.message);
 }
 
-// Cuts and gaps in the filmed codes are the author's own edits once the author has signed the finished picture.
-const EDITS = ["no edits", "codes throughout"];
-const notes = [...(picture?.notes ?? [])], checks = [...(picture?.checks ?? [])];
-if (read.inner.length) for (const c of filmed.checks) (picture && EDITS.includes(c.id) && !c.ok ? notes : checks).push(c);
-const ok = Boolean(picture) && checks.every((c) => c.ok);
+const { ok, checks, notes } = judge(read.inner.length ? filmed : null, picture);
 
 if (opt.json) {
   console.log(JSON.stringify({

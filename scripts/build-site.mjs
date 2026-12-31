@@ -38,6 +38,10 @@ const FILES = [
   // WalletConnect for the lab's payer, loaded only when a visitor asks for it. Built by scripts/build-wallet.js.
   ['vendor/wallet.js', join(WEB, 'vendor', 'wallet.js')],
   ['vendor/wallet.js.LEGAL.txt', join(WEB, 'vendor', 'wallet.js.LEGAL.txt')],
+  // The video page's worker and QR reader. Built by scripts/build-video.mjs.
+  ['vendor/video-worker.js', join(WEB, 'vendor', 'video-worker.js')],
+  ['vendor/video-worker.js.LEGAL.txt', join(WEB, 'vendor', 'video-worker.js.LEGAL.txt')],
+  ['vendor/zxing_reader.wasm', join(WEB, 'vendor', 'zxing_reader.wasm')],
 ];
 
 // Headers for hosts that read a _headers file (Cloudflare Pages, Netlify). The pages carry their CSP in a meta tag;

@@ -17,6 +17,12 @@ ngrok http 8090         # signing needs HTTPS on the phone
 A filmed code proves the phone signed after that block existed. It doesn't tie the code to the rest of the picture: it
 could be copied into another video. The outer code does that.
 
+## In the browser
+
+`/video/` on the public site signs and checks videos without uploading them (`worker.mjs`, built by
+`scripts/build-video.mjs`; the page is `web/video/`). The browser's own codecs read and write the frames, and the sound is
+copied as it is. It shares every check with the command-line tools below, and takes videos up to 3 minutes.
+
 ## Signing a finished video
 
 ```sh
