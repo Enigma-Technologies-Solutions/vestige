@@ -7,9 +7,9 @@ import { parseArgs } from "node:util";
 import { analyze } from "../examples/video-beacon/analyze.mjs";
 import { analyzeOuter } from "../examples/video-beacon/analyze-outer.mjs";
 import { PREFIX } from "../examples/video-beacon/codec.mjs";
-import { FINE, FPS, isOuter, toCells } from "../examples/video-beacon/outer.mjs";
+import { FINE, isOuter, toCells } from "../examples/video-beacon/outer.mjs";
 import { judge, locate } from "../examples/video-beacon/report.mjs";
-import { getBlock, probe, rawFrames, readQR, readSound, resolveName, thumbnail } from "./video-io.mjs";
+import { coverage, getBlock, probe, rawFrames, readQR, readSound, resolveName, thumbnail } from "./video-io.mjs";
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -51,18 +51,19 @@ async function readPicture(outer) {
   if (!place) return null;
   const { grid: g, box: { x, y, w, h }, placed } = place;
   const texts = [], cells = [];
+  const { rate, unchecked } = await coverage(file);
   let sound = null;
   await Promise.all([
     (async () => (sound = await readSound(file, audio)))(),
     (async () => {
-      for await (const f of rawFrames(file, `fps=${FPS},crop=${w}:${h}:${x}:${y},scale=iw*2:-1`, "gray", w * h * 4))
+      for await (const f of rawFrames(file, `fps=${rate},crop=${w}:${h}:${x}:${y},scale=iw*2:-1`, "gray", w * h * 4))
         texts.push((await readQR(f, w * 2, h * 2)).find((q) => isOuter(q.text))?.text ?? null);
     })(),
     (async () => {
-      for await (const f of rawFrames(file, `fps=${FPS},${thumbnail(g.cols * FINE, g.rows * FINE)}`, "rgb24", g.cols * g.rows * FINE ** 2 * 3)) cells.push(toCells(f));
+      for await (const f of rawFrames(file, `fps=${rate},${thumbnail(g.cols * FINE, g.rows * FINE)}`, "rgb24", g.cols * g.rows * FINE ** 2 * 3)) cells.push(toCells(f));
     })(),
   ]);
-  return { frames: cells.map((c, i) => ({ cells: c, text: texts[i] ?? null })), grid: g, aspect: W / H, placed, sound };
+  return { frames: cells.map((c, i) => ({ cells: c, text: texts[i] ?? null })), grid: g, aspect: W / H, placed, sound, rate, unchecked };
 }
 
 let read, filmed, picture = null;

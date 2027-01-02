@@ -8,11 +8,13 @@ import { analyze } from "./analyze.mjs";
 import { analyzeOuter } from "./analyze-outer.mjs";
 import { getBlock, lookupName, resolveName } from "./chain.mjs";
 import { PREFIX } from "./codec.mjs";
+import { rateFor, unchecked } from "./coverage.mjs";
 import { FINE, FPS, PER_SEGMENT, isOuter, toCells, walletOuter } from "./outer.mjs";
 import { readQR } from "./qr.mjs";
 import { judge, locate } from "./report.mjs";
 import { RATE } from "./sound.mjs";
 import { boxOf, drawCode, gridIn, plan } from "./stamp.mjs";
+import { tracksOf } from "./tracks.mjs";
 import { cleanName, endorse, split, statement } from "./wallet.mjs";
 
 const MAX_SECONDS = 180; // the finished file is held in memory
@@ -34,9 +36,9 @@ async function open(blob) {
   const start = Math.max(0, await video.getFirstTimestamp()), seconds = (await video.computeDuration()) - start;
   if (seconds > MAX_SECONDS) throw new Error(`This page handles videos up to ${MAX_SECONDS / 60} minutes. Use the command-line tools for longer ones.`);
   // Phones often store a second, spatial sound track that browsers can't read.
-  const sounds = [];
-  for (const t of await input.getAudioTracks()) if (t.codec && (await t.canDecode())) sounds.push(t);
-  return { input, video, width, height, start, seconds, audio: sounds.find((t) => t.codec === "aac") ?? sounds[0] ?? null };
+  const sounds = [], all = await input.getAudioTracks();
+  for (const t of all) if (t.codec && (await t.canDecode())) sounds.push(t);
+  return { input, blob, video, all, readable: sounds.length, width, height, start, seconds, audio: sounds.find((t) => t.codec === "aac") ?? sounds[0] ?? null };
 }
 
 // Left on the GPU: Chrome converts HDR frames about twenty times slower on a canvas meant for reading.
@@ -235,17 +237,27 @@ async function finish({ signature }, progress) {
 
 // ---- Checking ----
 
+/** How often to look so that no frame is missed, and what in the file can't be compared. */
+async function coverage(v) {
+  const times = [], until = v.start + v.seconds;
+  for await (const p of new EncodedPacketSink(v.video).packets(undefined, undefined, { metadataOnly: true }))
+    if (p.timestamp + p.duration > v.start + 1e-3) times.push(Math.max(0, p.timestamp - v.start));
+  const rate = rateFor(times, v.seconds), held = (await tracksOf(v.blob)) ?? { video: (await v.input.getVideoTracks()).length, audio: v.all.length };
+  const sound = v.audio && { from: await v.audio.getFirstTimestamp(), until: await v.audio.computeDuration() };
+  return { rate: rate ?? FPS, unchecked: unchecked({ tracks: held, unreadable: v.readable < held.audio, picture: { from: v.start, until }, sound, rate }) };
+}
+
 async function verify({ file, signer }, progress) {
   if (signer && !/^0x([0-9a-f]{40}|[0-9a-f]{128})$/i.test(signer)) {
     const name = signer;
     signer = await resolveName(cleanName(name));
     if (!signer) throw new Error(name + " points to no wallet");
   }
-  const v = await open(file), { width: W, height: H } = v;
+  const v = await open(file), { width: W, height: H } = v, { rate, unchecked } = await coverage(v), every = (SCAN * rate) / FPS;
   await zxing;
-  const scan = async (image, i, inner, outer) => {
+  const scan = async (image, time, inner, outer) => {
     for (const r of await readQR(grey(image), W, H)) {
-      if (r.text.startsWith(PREFIX)) inner.push({ time: i / FPS, text: r.text });
+      if (r.text.startsWith(PREFIX)) inner.push({ time, text: r.text });
       if (isOuter(r.text)) outer.push(r);
     }
   };
@@ -254,7 +266,7 @@ async function verify({ file, signer }, progress) {
   const outer = [];
   await eachFrame(v, FPS / SCAN, async (ctx, i, n) => {
     count = n;
-    await scan(ctx.getImageData(0, 0, W, H), i * SCAN, inner, outer);
+    await scan(ctx.getImageData(0, 0, W, H), (i * SCAN) / FPS, inner, outer);
     if (outer.length) place = locate(outer, W, H);
     progress((i / n) * 0.3);
     if (place) return false;
@@ -264,9 +276,9 @@ async function verify({ file, signer }, progress) {
   if (place) {
     const { grid: g, box: b } = place, shrink = shrinker(W, H, g.cols * FINE, g.rows * FINE), big = canvas(b.w * 2, b.h * 2);
     inner = [];
-    [sound] = await Promise.all([readSound(v), eachFrame(v, FPS, async (ctx, i, n) => {
+    [sound] = await Promise.all([readSound(v), eachFrame(v, rate, async (ctx, i, n) => {
       const image = ctx.getImageData(0, 0, W, H);
-      if (i % SCAN === 0) await scan(image, i, inner, []);
+      if (i % every === 0) await scan(image, i / rate, inner, []);
       big.drawImage(ctx.canvas, b.x, b.y, b.w, b.h, 0, 0, b.w * 2, b.h * 2);
       const text = (await readQR(grey(big.getImageData(0, 0, b.w * 2, b.h * 2)), b.w * 2, b.h * 2)).find((q) => isOuter(q.text))?.text ?? null;
       frames.push({ cells: toCells(shrink(image)), text });
@@ -274,7 +286,7 @@ async function verify({ file, signer }, progress) {
     })]);
   }
   const filmed = inner.length ? await analyze({ sightings: inner, duration, getBlock }) : null;
-  if (frames.some((f) => f.text)) picture = await analyzeOuter({ frames, grid: place.grid, aspect: W / H, placed: place.placed, sound, inner: filmed, signer, resolveName });
+  if (frames.some((f) => f.text)) picture = await analyzeOuter({ frames, grid: place.grid, aspect: W / H, placed: place.placed, sound, inner: filmed, signer, resolveName, rate, unchecked });
   const { ok, checks, notes } = judge(filmed, picture);
   const fits = (picture?.segments ?? []).filter((s) => s.fit), most = (k) => Math.max(0, ...fits.map((s) => s.fit[k]));
   return {

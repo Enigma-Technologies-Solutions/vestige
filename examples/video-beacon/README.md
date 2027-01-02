@@ -56,12 +56,17 @@ VERIFIED means the outer codes are all present, signed by one wallet or key, and
 point to that wallet today; if it can't be looked up, that is a note. Filmed codes are checked
 against the Monad network they name; cuts in them are shown as notes, since the author signed the edit.
 
+A file fails if it holds more than one picture or sound track, sound that can't be read, sound that plays well before or
+after the picture, or frames too brief to check: a player could show or play what the check didn't.
+
 A changed volume passes. A file without its sound passes with a note. The limits come from re-encodes of one clip down to
 360p, which reached about half of them.
 
 What it doesn't catch:
 
-- Changes smaller or fainter than a fine cell shows (40 px in a 1080p video), and sound outside 200 to 3600 Hz.
+- Small or brief changes: objects around 60 px wide in a 1080p video, inserts shorter than about half a second, and fine
+  patterns that average out, even if they form readable text.
+- Sound outside 200 to 3600 Hz, and differences between the left and right channels: only their mix is signed.
 - A forgery built on purpose to match the signed thumbnails and sound signs. Both are public, so this is possible in
   principle; it hasn't been tried.
 - For videos signed with a local key, whose key it was, unless you pass `--signer`.

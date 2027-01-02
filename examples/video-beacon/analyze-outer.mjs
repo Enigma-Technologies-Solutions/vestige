@@ -12,15 +12,16 @@ const LENGTH_TOLERANCE = 0.1; // seconds a segment may run long or short
 const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /**
- * frames: [{ text, cells }], one per 1/FPS s: the outer code read in that frame (or null) and its thumbnail.
+ * frames: [{ text, cells }], `rate` a second: the outer code read in that frame (or null) and its thumbnail.
  * grid: { cols, rows, boxCol, boxRow }, from the first outer code. aspect: the video's width / height.
  * placed: whether the code sits where it says it does.
+ * unchecked: reasons the file holds more than what is compared here, see coverage.mjs.
  * sound: mono samples at sound.mjs's RATE, or null if the file has no sound.
  * inner: the result of analyze(), or null if no filmed codes were read.
  * signer: who must have signed: a P-256 public key (0x + 128 hex digits) or a wallet address, optional.
  * resolveName: async (ENS name) => address or null; throws when it can't tell.
  */
-export async function analyzeOuter({ frames, grid, aspect, placed, sound, inner, signer, resolveName }) {
+export async function analyzeOuter({ frames, grid, aspect, placed, sound, inner, signer, resolveName, rate = FPS, unchecked = [] }) {
   // A frame whose code can't be read counts towards the segment around it, so blurring a code hides nothing.
   const first = frames.find((f) => f.text);
   const segments = [];
@@ -28,7 +29,7 @@ export async function analyzeOuter({ frames, grid, aspect, placed, sound, inner,
   frames.forEach((f, i) => {
     text = f.text ?? text;
     if (segments.at(-1)?.text === text) segments.at(-1).cells.push(f.cells);
-    else segments.push({ text, from: i / FPS, cells: [f.cells] });
+    else segments.push({ text, from: i / rate, cells: [f.cells] });
   });
 
   const checks = [];
@@ -60,12 +61,14 @@ export async function analyzeOuter({ frames, grid, aspect, placed, sound, inner,
   const found = new Set(good.map((s) => s.code.index));
   const missing = Array.from({ length: Math.min(head.total, 65535) }, (_, i) => i).filter((i) => !found.has(i));
   const disorder = good.filter((s, i) => i && s.code.index !== good[i - 1].code.index + 1);
-  const timing = good.filter((s) => Math.abs(s.cells.length / FPS - s.code.ms / 1000) > LENGTH_TOLERANCE);
+  const timing = good.filter((s) => Math.abs(s.cells.length / rate - s.code.ms / 1000) > LENGTH_TOLERANCE);
   check("complete", !missing.length && !disorder.length && !timing.length,
     missing.length ? `${missing.length} of ${head.total} segments missing`
       : disorder.length ? `segments out of order at ${list(disorder.map(at))}`
-        : timing.length ? `wrong length: ${list(timing.map((s) => `at ${at(s)}, ${(s.cells.length / FPS).toFixed(2)} s instead of ${(s.code.ms / 1000).toFixed(2)} s`))}`
+        : timing.length ? `wrong length: ${list(timing.map((s) => `at ${at(s)}, ${(s.cells.length / rate).toFixed(2)} s instead of ${(s.code.ms / 1000).toFixed(2)} s`))}`
           : `all ${head.total} segments, in order`);
+
+  check("whole file", !unchecked.length, unchecked.length ? unchecked.join("; ") : "every frame, and one sound track at most");
 
   // The wallet signed all the codes together, so its signature can only be checked with every one of them.
   const notes = [];
@@ -113,7 +116,7 @@ export async function analyzeOuter({ frames, grid, aspect, placed, sound, inner,
   const stretches = (xs) => {
     const out = [];
     for (const s of xs) {
-      const until = s.from + s.cells.length / FPS, last = out.at(-1);
+      const until = s.from + s.cells.length / rate, last = out.at(-1);
       if (last && s.from - last.until < 0.05) last.until = until;
       else out.push({ from: s.from, until, s });
     }
@@ -156,7 +159,7 @@ export async function analyzeOuter({ frames, grid, aspect, placed, sound, inner,
   if (inner?.codes.length) {
     const linked = inner.codes[0].key && inner.session && same(await innerLink(inner.codes[0].key, inner.codes[0].session), head.innerLink);
     const stray = good.filter((s) => {
-      const middle = s.from + s.cells.length / FPS / 2, { innerFirst: a, innerCount: n } = s.code;
+      const middle = s.from + s.cells.length / rate / 2, { innerFirst: a, innerCount: n } = s.code;
       return inner.codes.some((c) => c.from <= middle && c.until >= middle && (c.seq < a || c.seq >= a + n));
     });
     const ok = Boolean(linked) && !stray.length;
