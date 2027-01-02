@@ -1,6 +1,6 @@
 // Checks the codes read from a video. Pure logic: reading frames and fetching blocks are passed in, so tests need neither.
 import { p256 } from "@noble/curves/nist.js";
-import { NETWORK, MAX_AGE, decode, statementMessage, keyTag, toHex } from "./codec.mjs";
+import { NETWORKS, MAX_AGE, decode, statementMessage, keyTag, toHex } from "./codec.mjs";
 
 // How far a step between two codes may differ between the video's clock and the phone's before it counts as an edit.
 // Honest steps differ by the RPC and drawing delay plus one sampled frame.
@@ -26,7 +26,7 @@ async function recoverKey(code, blockHash) {
 
 /**
  * sightings: [{ time, text }], one per frame where a beacon code was read, in video order.
- * getBlock: async (number) => ({ hash: Uint8Array, timestamp: seconds }) or null when the chain has no such block.
+ * getBlock: async (number, chainId) => ({ hash: Uint8Array, timestamp: seconds }) or null when the chain has no such block.
  * signer: expected public key as 0x + 128 hex digits (x ‖ y), optional.
  */
 export async function analyze({ sightings, duration, getBlock, signer }) {
@@ -43,9 +43,9 @@ export async function analyze({ sightings, duration, getBlock, signer }) {
     } catch (e) {
       return void (c.problem = e.message);
     }
-    if (c.chainId !== NETWORK.chainId) return void (c.problem = "different chain: " + c.chainId);
+    if (!NETWORKS[c.chainId]) return void (c.problem = "unknown chain: " + c.chainId);
     if (c.maxAge !== MAX_AGE) return void (c.problem = "unexpected window: " + c.maxAge);
-    const block = await getBlock(c.blockNumber);
+    const block = await getBlock(c.blockNumber, c.chainId);
     if (!block) return void (c.problem = "block not found on chain");
     if (!sameBytes(block.hash.slice(0, 8), c.hashPrefix)) return void (c.problem = "block hash differs from the chain");
     c.blockAge = c.ms / 1000 - block.timestamp;
@@ -67,6 +67,8 @@ export async function analyze({ sightings, duration, getBlock, signer }) {
   const keys = new Set(good.map((c) => toHex(c.key))), sessions = new Set(good.map((c) => toHex(c.session)));
   const [key] = keys;
   check("one signer", keys.size === 1 && sessions.size === 1, `${keys.size} key(s), ${sessions.size} session(s)`);
+  const networks = [...new Set(good.map((c) => NETWORKS[c.chainId].name))];
+  check("one network", networks.length === 1, networks.join(", "));
   // The key tag is only 4 bytes, so naming the signer needs the full key.
   if (signer) check("expected signer", keys.size === 1 && key === signer.toLowerCase(), key === signer.toLowerCase() ? "matches" : "a different key signed");
 
@@ -113,6 +115,6 @@ export async function analyze({ sightings, duration, getBlock, signer }) {
   return {
     ok: checks.every((c) => c.ok), checks, edits, missed, codes, signer: keys.size === 1 ? key : null,
     session: sessions.size === 1 ? toHex(first.session) : null, speed,
-    blocks: [first.blockNumber, last.blockNumber], filmed: [new Date(first.ms), new Date(last.ms)],
+    network: networks.join(", "), blocks: [first.blockNumber, last.blockNumber], filmed: [new Date(first.ms), new Date(last.ms)],
   };
 }

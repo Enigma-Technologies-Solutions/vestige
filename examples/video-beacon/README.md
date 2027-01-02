@@ -1,7 +1,7 @@
 # Video beacon
 
-A page for a phone that sits in the shot while another camera records. About once a second it signs a finalized Monad
-testnet block with a P-256 key held on the phone and shows the result as a QR code. Each code is a VestigeV2 statement.
+A page for a phone that sits in the shot while another camera records. About once a second it signs a finalized block of
+Monad mainnet or testnet, whichever you pick before filming, with a P-256 key held on the phone and shows the result as a QR code. Each code is a VestigeV2 statement.
 
 ```sh
 npm ci
@@ -54,7 +54,7 @@ npm run verify:video -- signed.mp4 --signer name.eth     # or a wallet address, 
 
 VERIFIED means the outer codes are all present, signed by one wallet or key, and match the picture. An ENS name must
 point to that wallet today; if it can't be looked up, that is a note. Filmed codes are checked
-against Monad testnet; cuts in them are shown as notes, since the author signed the edit.
+against the Monad network they name; cuts in them are shown as notes, since the author signed the edit.
 
 A changed volume passes. A file without its sound passes with a note. The limits come from re-encodes of one clip down to
 360p, which reached about half of them.

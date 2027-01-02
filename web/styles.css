@@ -214,10 +214,18 @@ code {
 .nav__inner { display: flex; align-items: center; gap: 32px; height: 64px; }
 .wordmark { display: inline-flex; align-items: flex-start; gap: 5px; font-family: var(--display); font-weight: 700; font-size: 17px; letter-spacing: .02em; }
 .wordmark__sq { width: 7px; height: 7px; background: var(--volt); margin-top: 2px; }
-.nav__links { display: none; gap: 28px; margin-right: auto; font-size: 14px; color: var(--ink-2); }
+.nav__links { display: none; gap: clamp(20px, 2.3vw, 28px); margin-right: auto; font-size: 14px; color: var(--ink-2); }
 .nav__links a:hover { color: var(--ink); }
-.nav__cta { display: flex; align-items: center; gap: 10px; margin-left: auto; }
-@media (min-width: 900px) { .nav__links { display: flex; } .nav__cta { margin-left: 0; } }
+.nav__cta { display: flex; align-items: center; gap: 10px; margin-left: auto; min-width: 0; }
+.nav__menu { order: 1; display: grid; place-items: center; width: 44px; height: 44px; margin-right: -10px; padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; }
+.nav__menu svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
+.nav__menu[aria-expanded="true"] .nav__bars, .nav__menu[aria-expanded="false"] .nav__x { display: none; }
+@media (min-width: 900px) { .nav__links { display: flex; } .nav__cta { margin-left: 0; } .nav__menu { display: none; } }
+@media (max-width: 899.98px) {
+  .nav__inner { gap: 12px; }
+  .nav--open .nav__links { display: grid; gap: 0; position: absolute; top: 100%; left: 0; right: 0; max-height: calc(100dvh - 65px); overflow-y: auto; padding: 8px 0 16px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: 17px; }
+  .nav--open .nav__links a { padding: 13px var(--gut); color: var(--ink); }
+}
 
 /* ── Status pills ──────────────────────────────────────────────────────── */
 .st {
@@ -305,7 +313,7 @@ code {
 .window { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .window__label { font-family: var(--mono); font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
 .window__unit { font-size: 13px; color: var(--ink-2); }
-.netpick { width: auto; padding: 6px 10px; font-size: 13px; }
+.netpick { width: auto; min-width: 0; padding: 6px 10px; font-size: 13px; }
 /* Phones: the picker replaces the block tag in the nav; the head is still shown in the Contract panel. */
 @media (max-width: 560px) { .nav__cta #net { display: none; } .netpick { max-width: 150px; } }
 .field--num { width: 96px; font-family: var(--mono); }

@@ -1,11 +1,11 @@
-// Lookups the checks need: Monad testnet blocks and ENS names. Runs in Node and in a browser.
+// Lookups the checks need: Monad blocks and ENS names. Runs in Node and in a browser.
 import { FetchRequest, JsonRpcProvider } from "ethers";
-import { NETWORK, fromHex } from "./codec.mjs";
+import { NETWORKS, fromHex } from "./codec.mjs";
 
-async function rpc(method, params) {
+async function rpc(chainId, method, params) {
   for (let attempt = 0; ; attempt++) {
     try {
-      const res = await fetch(NETWORK.rpc, {
+      const res = await fetch(NETWORKS[chainId].rpc, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
@@ -16,7 +16,7 @@ async function rpc(method, params) {
       if (error) throw new Error(error.message);
       return result;
     } catch (e) {
-      if (attempt === 6) throw new Error("Monad RPC: " + e.message);
+      if (attempt === 6) throw new Error(NETWORKS[chainId].name + " RPC: " + e.message);
       await new Promise((r) => setTimeout(r, 300 * 2 ** attempt * (1 + Math.random())));
     }
   }
@@ -25,11 +25,11 @@ async function rpc(method, params) {
 // At most 5 requests in flight: the public RPC limits bursts.
 let active = 0;
 const waiting = [];
-export async function getBlock(n) {
+export async function getBlock(n, chainId) {
   if (active >= 5) await new Promise((r) => waiting.push(r));
   else active++;
   try {
-    const b = await rpc("eth_getBlockByNumber", ["0x" + n.toString(16), false]);
+    const b = await rpc(chainId, "eth_getBlockByNumber", ["0x" + n.toString(16), false]);
     return b && { hash: fromHex(b.hash), timestamp: Number(b.timestamp) };
   } finally {
     if (waiting.length) waiting.shift()();

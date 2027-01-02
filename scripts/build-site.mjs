@@ -22,6 +22,7 @@ const FILES = [
   ['index.html', join(WEB, 'index.html')],
   ['styles.css', join(WEB, 'styles.css')],
   ['theme.js', join(WEB, 'theme.js')],
+  ['menu.js', join(WEB, 'menu.js')],
   ['assets', join(WEB, 'assets')],
   ['lab', join(WEB, 'lab')],
   ['blog', join(WEB, 'blog')],

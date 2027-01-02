@@ -181,7 +181,7 @@ async function measure({ file, corner }, progress) {
   job = { v, audio, grid, codes };
   return {
     duration: cells.length / FPS, segments: codes.length, sound: Boolean(sound),
-    filmed: filmed && { codes: filmed.codes.length, from: filmed.filmed[0], blocks: filmed.blocks,
+    filmed: filmed && { codes: filmed.codes.length, from: filmed.filmed[0], network: filmed.network, blocks: filmed.blocks,
       warnings: filmed.checks.filter((c) => !c.ok).map((c) => `${c.id}: ${c.detail}`) },
   };
 }
@@ -279,7 +279,7 @@ async function verify({ file, signer }, progress) {
   const fits = (picture?.segments ?? []).filter((s) => s.fit), most = (k) => Math.max(0, ...fits.map((s) => s.fit[k]));
   return {
     ok, checks, notes, duration, signed: Boolean(picture), wallet: picture?.wallet ?? null, key: picture?.wallet ? null : picture?.signer ?? null,
-    filmed: filmed?.signer ? { from: filmed.filmed[0], until: filmed.filmed[1], blocks: filmed.blocks } : null, unreadable: picture?.filmed === "unreadable",
+    filmed: filmed?.signer ? { from: filmed.filmed[0], until: filmed.filmed[1], network: filmed.network, blocks: filmed.blocks } : null, unreadable: picture?.filmed === "unreadable",
     worst: { luma: most("luma"), chroma: most("chroma"), detail: most("detail"), motion: most("motion"), mean: most("mean"), sound: Math.max(0, ...(picture?.segments ?? []).map((s) => s.sound?.wrong ?? 0)) },
   };
 }
