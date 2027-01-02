@@ -1,5 +1,5 @@
 // The inner code of a vouched-for video: a phone in the shot that signs each recent block and shows it as a QR code.
-import { NETWORK, MAX_AGE, encode, statementMessage, lowS, keyTag, fromHex, toHex } from "./codec.mjs";
+import { NETWORKS, MAX_AGE, encode, statementMessage, lowS, keyTag, fromHex, toHex } from "./codec.mjs";
 
 const $ = (id) => document.getElementById(id);
 const STALE_MS = 4000;
@@ -34,8 +34,8 @@ async function deviceKey() {
 // ---- Chain ----
 
 // "finalized" trails Monad's head by about a block, and its hash can't be reorganised away after we sign it.
-async function finalizedBlock() {
-  const res = await fetch(NETWORK.rpc, {
+async function finalizedBlock(chainId) {
+  const res = await fetch(NETWORKS[chainId].rpc, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getBlockByNumber", params: ["finalized", false] }),
@@ -71,10 +71,10 @@ function draw(text, tone) {
 // ---- Running ----
 
 async function refresh(r) {
-  const block = await finalizedBlock();
+  const block = await finalizedBlock(r.chainId);
   if (r !== run || block.number <= r.lastBlock) return;
   const f = {
-    chainId: NETWORK.chainId, blockNumber: block.number, maxAge: MAX_AGE, session: r.session, ms: Date.now(),
+    chainId: r.chainId, blockNumber: block.number, maxAge: MAX_AGE, session: r.session, ms: Date.now(),
     seq: r.seq + 1, hashPrefix: block.hash.slice(0, 8), keyTag: r.key.tag,
   };
   const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, r.key.privateKey, statementMessage(f, block.hash));
@@ -125,10 +125,12 @@ $("form").onsubmit = async (e) => {
     const r = {
       key: await deviceKey(), session: crypto.getRandomValues(new Uint8Array(8)), seq: 0, lastBlock: 0,
       began: now, lastAt: now, every: Number(options.get("every")), tone: Number(options.get("tone")) / 100,
+      chainId: Number(options.get("network")),
     };
     run = r;
     $("setup").hidden = true;
     $("run").hidden = false;
+    $("network").textContent = NETWORKS[r.chainId].name + " block";
     $("block").textContent = "…";
     $("seq").textContent = "0";
     $("session").textContent = toHex(r.session).slice(2, 10);

@@ -12,6 +12,7 @@
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/fonts/Inter-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/Poppins-700.woff2" as="font" type="font/woff2" crossorigin>
+<script type="module" src="/menu.js"></script>
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -87,6 +88,7 @@
           <label><input type="radio" name="corner" value="br"><span>Bottom right</span></label>
         </fieldset>
         <p class="vhint">The code covers a third of an upright video's width. YouTube Shorts puts its own buttons over the bottom and right, so top left is safest there.</p>
+        <p class="vhint">Mainnet or testnet is picked on the <a class="link" href="/video/beacon/">beacon</a> before filming, and read from its codes here. Your wallet's signature belongs to no network.</p>
         <button type="button" class="btn btn--volt" id="measure" disabled>Read this video</button>
       </div>
 
@@ -160,7 +162,7 @@
       <li class="card">
         <span class="role" aria-hidden="true">1</span>
         <h3>Film</h3>
-        <p>Keep a phone showing the <a class="link" href="/video/beacon/">beacon</a> in the shot, its code fully visible. About once a second it signs the latest Monad testnet block.</p>
+        <p>Keep a phone showing the <a class="link" href="/video/beacon/">beacon</a> in the shot, its code fully visible. About once a second it signs the latest block of Monad mainnet or testnet, whichever you pick there.</p>
       </li>
       <li class="card">
         <span class="role" aria-hidden="true">2</span>

@@ -41,7 +41,7 @@ http
       "Content-Type": TYPES[path.extname(file)],
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": "default-src 'self'; connect-src https://testnet-rpc.monad.xyz; frame-ancestors 'none'",
+      "Content-Security-Policy": "default-src 'self'; connect-src https://rpc.monad.xyz https://testnet-rpc.monad.xyz; frame-ancestors 'none'",
     });
     if (req.method === "HEAD") return res.end();
     fs.createReadStream(file).pipe(res);

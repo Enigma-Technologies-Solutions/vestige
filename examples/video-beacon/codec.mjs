@@ -9,10 +9,10 @@
 // number and any wrong hash fails verification. The public key isn't in the code either: a reader recovers the two
 // candidate keys from an ECDSA signature and picks the one the key tag names.
 
-export const NETWORK = {
-  name: "Monad testnet",
-  chainId: 10143,
-  rpc: "https://testnet-rpc.monad.xyz",
+// The chains a beacon can sign blocks of, by chain id. VestigeV2 has the same address on both.
+export const NETWORKS = {
+  143: { name: "Monad mainnet", rpc: "https://rpc.monad.xyz" },
+  10143: { name: "Monad testnet", rpc: "https://testnet-rpc.monad.xyz" },
 };
 export const VESTIGE_V2 = "0xdD6a58F1c32E433952bd7358FcA1d40E64280cbB";
 // The signer's window: how many blocks after the anchor a cosign may still land. About 5 minutes at 0.4 s a block.

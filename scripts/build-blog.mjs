@@ -171,6 +171,7 @@ function shell({ title, description, body }) {
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/assets/fonts/Inter-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/Poppins-700.woff2" as="font" type="font/woff2" crossorigin>
+<script type="module" src="/menu.js"></script>
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>

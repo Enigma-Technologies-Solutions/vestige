@@ -1,4 +1,4 @@
-// Checks a signed video: the outer codes against the picture, and the filmed codes against Monad testnet. Needs ffmpeg.
+// Checks a signed video: the outer codes against the picture, and the filmed codes against Monad. Needs ffmpeg.
 // Usage: node scripts/verify-video.mjs <video> [--signer name.eth|0x…] [--fps 10] [--json] [--codes]
 // --signer is who must have signed: an ENS name, a wallet address, or the public key stamp-video prints.
 // Exits 0 when the picture is verified, 1 when it isn't, 2 when the video couldn't be read.

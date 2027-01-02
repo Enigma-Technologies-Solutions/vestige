@@ -8,7 +8,7 @@ describe("Video beacon analysis", () => {
   const getBlock = async (n) => ({ hash: bytes(n), timestamp: T0 + (n - 1000) - 1 });
 
   async function sign(i, over = {}, key = pair.privateKey, tag) {
-    const f = { chainId: C.NETWORK.chainId, blockNumber: 1000 + i, maxAge: C.MAX_AGE, session, ms: (T0 + i) * 1000, seq: i + 1, ...over };
+    const f = { chainId: 10143, blockNumber: 1000 + i, maxAge: C.MAX_AGE, session, ms: (T0 + i) * 1000, seq: i + 1, ...over };
     const sig = await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, C.statementMessage(f, bytes(f.blockNumber)));
     return { ...f, hashPrefix: bytes(f.blockNumber).slice(0, 8), keyTag: tag ?? (await C.keyTag(xy)), signature: C.lowS(new Uint8Array(sig)) };
   }
@@ -37,6 +37,21 @@ describe("Video beacon analysis", () => {
     expect(r.signer).to.equal(C.toHex(xy));
     expect((await run(clip, { signer: C.toHex(xy) })).ok).to.equal(true);
     expect(failed(await run(clip, { signer: "0x" + "11".repeat(64) }))).to.deep.equal(["expected signer"]);
+  });
+
+  it("checks each code against the network it names, and rejects a mix", async () => {
+    const asked = new Set(), ask = (n, chainId) => (asked.add(chainId), getBlock(n));
+    const on = async (chainOf) => {
+      const texts = await Promise.all(Array.from({ length: 12 }, async (_, i) => C.encode(await sign(i, { chainId: chainOf(i) }))));
+      return clip.map((s) => ({ ...s, text: texts[C.decode(s.text).seq - 1] }));
+    };
+    const main = await run(await on(() => 143), { getBlock: ask });
+    expect(failed(main)).to.deep.equal([]);
+    expect(main.network).to.equal("Monad mainnet");
+    expect([...asked]).to.deep.equal([143]);
+    expect((await run(clip)).network).to.equal("Monad testnet");
+    expect(failed(await run(await on((i) => (i < 6 ? 143 : 10143))))).to.deep.equal(["one network"]);
+    expect(failed(await run(await on(() => 1)))).to.include("signatures");
   });
 
   it("tolerates codes it couldn't read", async () => {

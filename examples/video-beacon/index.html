@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://testnet-rpc.monad.xyz; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://rpc.monad.xyz https://testnet-rpc.monad.xyz; object-src 'none'; base-uri 'none'">
   <meta name="theme-color" content="#0A0A09">
   <meta name="robots" content="noindex">
   <meta name="mobile-web-app-capable" content="yes">
@@ -20,8 +20,13 @@
     <img src="/assets/favicon.svg" alt="" width="48" height="48">
     <h1>Video beacon</h1>
     <p>Keep this phone in the shot while another camera records. It shows a new signed code for each recent
-      Monad testnet block.</p>
+      Monad block.</p>
     <form id="form">
+      <fieldset class="two">
+        <legend>Network</legend>
+        <label><input type="radio" name="network" value="143"><span>Monad mainnet</span></label>
+        <label><input type="radio" name="network" value="10143" checked><span>Monad testnet</span></label>
+      </fieldset>
       <fieldset>
         <legend>New code every</legend>
         <label><input type="radio" name="every" value="500"><span>0.5 s</span></label>
@@ -47,7 +52,7 @@
       <p id="stale" hidden>No fresh block.<br>Retrying…</p>
     </div>
     <dl>
-      <div class="wide"><dt>Block</dt><dd id="block">…</dd></div>
+      <div class="wide"><dt id="network">Block</dt><dd id="block">…</dd></div>
       <div><dt>Time</dt><dd id="elapsed">0:00</dd></div>
       <div><dt>Code</dt><dd id="seq">0</dd></div>
       <div><dt>Session</dt><dd id="session">…</dd></div>

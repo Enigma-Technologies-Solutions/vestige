@@ -116,7 +116,7 @@ $('check').onclick = () => step('Checking the picture, the sound and the codesâ€
   show('result', false);
   const r = await call('verify', { file, signer: $('signer').value.trim() || undefined });
   const who = r.wallet?.confirmed ? r.wallet.name : r.wallet?.address ?? (r.key ? 'an unnamed key' : 'someone');
-  const filmed = r.filmed ? `Its beacon was filmed on ${clock(r.filmed.from)}, by the phone's clock, and not before Monad testnet block ${r.filmed.blocks[0]}.`
+  const filmed = r.filmed ? `Its beacon was filmed on ${clock(r.filmed.from)}, by the phone's clock, and not before ${r.filmed.network} block ${r.filmed.blocks[0]}.`
     : r.unreadable ? "The beacon in the shot is too small to read in this copy, so the filming time isn't confirmed." : 'It has no filmed beacon, so nothing shows when it was filmed.';
   if (r.ok) report(r, `Signed by ${who}`, `This picture${r.checks.some((c) => c.id === 'sound matches') ? ' and sound are' : ' is'} what they signed. ${filmed}`);
   else if (!r.signed) report(r, 'Nobody signed this video', r.filmed ? 'It shows a beacon, but beacon codes alone could be copied from another video.' : "No Vestige codes were found. They may have been cropped out, or this copy may be too small to read.");
@@ -131,7 +131,7 @@ $('measure').onclick = () => step('Reading the picture, the sound and the filmed
   const v = await call('measure', { file, corner: document.querySelector('input[name=corner]:checked').value });
   const rows = [['Length', `${v.duration.toFixed(1)} s, ${v.segments} codes to add`], ['Sound', v.sound ? 'Will be signed' : 'None'],
     ['Filmed codes', v.filmed ? `${v.filmed.codes} found, all genuine` : 'None found']];
-  if (v.filmed) rows.push(['Filmed', `${clock(v.filmed.from)}, by the phone's clock`], ['Blocks', v.filmed.blocks.join(' to ')]);
+  if (v.filmed) rows.push(['Filmed', `${clock(v.filmed.from)}, by the phone's clock`], ['Network', v.filmed.network], ['Blocks', v.filmed.blocks.join(' to ')]);
   $('facts').replaceChildren(...rows.flatMap(([k, d]) => [Object.assign(document.createElement('dt'), { textContent: k }), Object.assign(document.createElement('dd'), { textContent: d })]));
   const warnings = v.filmed ? v.filmed.warnings : ['Without filmed codes, your signature shows who vouches for the video, but not when it was filmed.'];
   list('warnings', warnings);
