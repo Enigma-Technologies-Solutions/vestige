@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { prepareZXingModule } from "zxing-wasm/reader";
+import { rateFor, unchecked } from "../examples/video-beacon/coverage.mjs";
 import { RATE } from "../examples/video-beacon/sound.mjs";
 
 export { getBlock, lookupName, resolveName } from "../examples/video-beacon/chain.mjs";
@@ -37,6 +38,21 @@ export async function probe(file) {
     audio: (audio.find((s) => s.codec_name === "aac") ?? audio[0])?.index ?? null,
     hdr: ["arib-std-b67", "smpte2084"].includes(v.color_transfer),
   };
+}
+
+/** How often to look so that no frame is missed, and what in the file can't be compared. */
+export async function coverage(file) {
+  const { streams, packets } = JSON.parse(await run("ffprobe", ["-v", "error", "-show_streams", "-show_packets", "-select_streams", "V", "-show_entries",
+    "stream=index:packet=stream_index,pts_time,duration_time,flags", "-of", "json", "file:" + file]));
+  const all = JSON.parse(await run("ffprobe", ["-v", "error", "-show_streams", "-of", "json", "file:" + file])).streams.filter((s) => s.codec_type === "audio");
+  const readable = all.filter((s) => s.codec_name && s.codec_name !== "apple_apac"), { audio, rate: usual } = await probe(file);
+  const shown = packets.filter((p) => p.stream_index === streams[0].index && !p.flags.includes("D")).map((p) => ({ from: Number(p.pts_time), long: Number(p.duration_time) || 1 / usual }));
+  const from = Math.min(...shown.map((p) => p.from)), until = Math.max(...shown.map((p) => p.from + p.long)), heard = all.find((s) => s.index === audio);
+  const rate = rateFor(shown.map((p) => p.from - from), until - from), start = Number(heard?.start_time) || 0;
+  return { rate: rate ?? 30, unchecked: unchecked({
+    tracks: { video: streams.length, audio: all.length }, unreadable: readable.length < all.length, picture: { from, until },
+    sound: heard?.duration ? { from: start, until: start + Number(heard.duration) } : null, rate,
+  }) };
 }
 
 /** Yields fixed-size raw frames from a filter chain ending in the given pixel format. */
